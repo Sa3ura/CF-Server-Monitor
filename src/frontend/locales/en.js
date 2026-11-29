@@ -507,6 +507,7 @@ export default {
   tgBotTokenRequired: 'Telegram Bot Token is required when notifications are enabled',
   notificationWebhookUrlRequired: 'Webhook URL is required when custom webhook is enabled',
   disableOfflineNotify: 'Disable Offline Notification',
+  disableIpChangeNotify: 'Disable IP Change Notification',
   disableNodeNotify: 'Disable This Node Notifications',
   sendTestNotification: 'Send Test',
   testNotificationSent: 'Test notification sent successfully. Remember to save.',

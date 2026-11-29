@@ -106,6 +106,7 @@ export async function initDatabase(db) {
           rx_correction REAL DEFAULT NULL,
           tx_correction REAL DEFAULT NULL,
           offline_notify_disabled TEXT DEFAULT '0',
+          ip_change_notify_disabled TEXT DEFAULT '0',
           is_hidden TEXT DEFAULT '0',
           sort_order INTEGER DEFAULT 0,
           history_partition_id INTEGER DEFAULT 0,

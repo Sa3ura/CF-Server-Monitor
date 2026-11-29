@@ -156,6 +156,12 @@
               <option :value="false">{{ trans.disabled }}</option>
             </select>
           </BatchEditField>
+          <BatchEditField :enabled="enabled.ip_change_notify_disabled" :label="trans.disableIpChangeNotify" @toggle="toggleField('ip_change_notify_disabled', $event)">
+            <select v-model="form.ip_change_notify_disabled" class="form-select" :disabled="!enabled.ip_change_notify_disabled">
+              <option :value="true">{{ trans.enabled }}</option>
+              <option :value="false">{{ trans.disabled }}</option>
+            </select>
+          </BatchEditField>
         </div>
       </div>
 

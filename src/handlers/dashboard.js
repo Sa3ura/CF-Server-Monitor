@@ -67,6 +67,7 @@ function withoutPrivateServerFields(server) {
   delete item.ddns_enabled;
   delete item.ddns_domain;
   delete item.ddns_record_type;
+  delete item.ip_change_notify_disabled;
   return normalizePublicIpFields(item);
 }
 

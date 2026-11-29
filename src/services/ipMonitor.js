@@ -279,6 +279,8 @@ async function runIpChangeSideEffects(env, server, changes) {
     enrichedChanges.push({ ...change, ddnsDomain, ddnsResult });
   }
 
+  if (isEnabledFlag(server.ip_change_notify_disabled)) return;
+
   if (!env?.DB) return;
   const settings = await loadSettings(env.DB);
   if (!hasNotificationTarget(settings)) return;

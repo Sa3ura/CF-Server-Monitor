@@ -19,8 +19,10 @@ import { clearAppearanceSettingsCache, clearSiteSettingsCache } from '../src/uti
 
 function makeIpMonitorDb(server, settings = {}, appearance = {}) {
   const updates = [];
+  const editUpdates = [];
   return {
     updates,
+    editUpdates,
     prepare(sql) {
       return {
         args: [],
@@ -44,6 +46,8 @@ function makeIpMonitorDb(server, settings = {}, appearance = {}) {
           if (sql.startsWith('UPDATE servers SET last_ipv4')) {
             const [last_ipv4, last_ipv6, pending_ip, pending_ip_count, id] = this.args;
             updates.push({ last_ipv4, last_ipv6, pending_ip, pending_ip_count, id });
+          } else if (sql.includes('UPDATE servers') && sql.includes('ip_change_notify_disabled = ?')) {
+            editUpdates.push({ sql, args: this.args });
           }
           return { success: true, meta: { changes: 1 } };
         }
@@ -320,7 +324,8 @@ test('admin edit validates DDNS domain and dashboard strips IP tracking / DDNS f
     pending_ip_count: 1,
     ddns_enabled: '1',
     ddns_domain: 'node-a.example.com',
-    ddns_record_type: 'A'
+    ddns_record_type: 'A',
+    ip_change_notify_disabled: '1'
   };
   const db = makeIpMonitorDb(serverRow, sys);
   const env = { API_SECRET: 'secret', DB: db };
@@ -358,6 +363,32 @@ test('admin edit validates DDNS domain and dashboard strips IP tracking / DDNS f
   assert.equal(invalidDomainRes.status, 400);
   assert.equal((await invalidDomainRes.json()).error, 'invalidDdnsDomain');
 
+  // Admin edit accepts and binds ip_change_notify_disabled
+  const validEditRes = await handleAdminAPI(new Request('https://example.com/admin/api', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({
+      action: 'edit',
+      id: serverRow.id,
+      name: 'Node-A',
+      collect_interval: 0,
+      report_interval: 60,
+      wss_report_interval: 2,
+      reset_day: 1,
+      connection_mode: 'http',
+      ping_mode: 'tcp',
+      offline_notify_disabled: '0',
+      ip_change_notify_disabled: '1',
+      ddns_enabled: '1',
+      ddns_domain: 'node-a.example.com',
+      ddns_record_type: 'A'
+    })
+  }), env, sys);
+  assert.equal(validEditRes.status, 200);
+  assert.equal(db.editUpdates.length, 1);
+  assert.equal(db.editUpdates[0].args[30], '0');
+  assert.equal(db.editUpdates[0].args[31], '1');
+
   // Public /api/server strips IP tracking and DDNS fields
   const publicRes = await handleServerAPI(
     new Request(`https://example.com/api/server?id=${serverRow.id}`),
@@ -366,7 +397,7 @@ test('admin edit validates DDNS domain and dashboard strips IP tracking / DDNS f
   );
   assert.equal(publicRes.status, 200);
   const publicJson = await publicRes.json();
-  for (const field of ['last_ipv4', 'last_ipv6', 'pending_ip', 'pending_ip_count', 'ddns_enabled', 'ddns_domain', 'ddns_record_type']) {
+  for (const field of ['last_ipv4', 'last_ipv6', 'pending_ip', 'pending_ip_count', 'ddns_enabled', 'ddns_domain', 'ddns_record_type', 'ip_change_notify_disabled']) {
     assert.equal(field in publicJson, false, `${field} should not be exposed in public API`);
   }
 
@@ -385,6 +416,7 @@ test('admin edit validates DDNS domain and dashboard strips IP tracking / DDNS f
   assert.equal(exportJson.servers[0].ddns_enabled, '1');
   assert.equal(exportJson.servers[0].ddns_domain, 'node-a.example.com');
   assert.equal(exportJson.servers[0].ddns_record_type, 'A');
+  assert.equal(exportJson.servers[0].ip_change_notify_disabled, '1');
 });
 
 test('evaluateIpChange uses CAS optimistic locking to prevent duplicate DDNS updates and alerts under concurrency', async () => {
@@ -532,6 +564,66 @@ test('stripMarkdownAsterisks preserves masked IP asterisks for WeCom and OneBot 
     );
     assert.match(payloads[1].body.message[0].data.text, /Node IPv4: 216\.\*\.\*\.171 -> 104\.\*\.\*\.237/);
     assert.match(payloads[1].body.message[0].data.text, /2001:\*:\*:7334/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('evaluateIpChange skips notifications when ip_change_notify_disabled is enabled without skipping baseline update or DDNS sync', async () => {
+  clearSiteSettingsCache();
+  clearAppearanceSettingsCache();
+  const server = {
+    id: 'srv-ip-notify-off',
+    name: 'Quiet-DDNS-Node',
+    last_ipv4: '1.1.1.1',
+    last_ipv6: '',
+    pending_ip: '4.4.4.4',
+    pending_ip_count: 1,
+    ddns_enabled: '1',
+    ddns_domain: 'quiet.example.com',
+    ddns_record_type: 'A',
+    ip_change_notify_disabled: '1'
+  };
+  const db = makeIpMonitorDb(server, {
+    jwt_secret: 'x'.repeat(32),
+    tg_bot_token: '123:tg',
+    tg_chat_id: '999',
+    discord_bot_enabled: 'true',
+    discord_bot_token: 'bot-token',
+    discord_channel_id: '123456789012345678',
+    notification_language: 'zh'
+  });
+  const env = { DB: db, CF_DNS_API_TOKEN: 'cf-token', CF_ZONE_ID: 'zone-quiet' };
+  const fetchCalls = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, options = {}) => {
+    const u = String(url);
+    fetchCalls.push({ url: u, method: options.method || 'GET', body: options.body ? JSON.parse(options.body) : null });
+    if (u.includes('/dns_records?')) {
+      return {
+        ok: true,
+        status: 200,
+        async json() { return { success: true, result: [{ id: 'rec-q1', type: 'A', content: '1.1.1.1' }] }; }
+      };
+    }
+    return {
+      ok: true,
+      status: 200,
+      async json() { return { success: true }; },
+      async text() { return ''; }
+    };
+  };
+
+  try {
+    const result = await evaluateIpChange(env, server, { ip_v4: '4.4.4.4' });
+    assert.equal(result.changed, true);
+    assert.equal(server.last_ipv4, '4.4.4.4');
+    assert.equal(db.updates.at(-1).last_ipv4, '4.4.4.4');
+    assert.equal(fetchCalls.length, 2);
+    assert.equal(fetchCalls[0].method, 'GET');
+    assert.match(fetchCalls[0].url, /api\.cloudflare\.com\/client\/v4\/zones\/zone-quiet\/dns_records\?/);
+    assert.equal(fetchCalls[1].method, 'PATCH');
+    assert.equal(fetchCalls[1].body.content, '4.4.4.4');
   } finally {
     globalThis.fetch = originalFetch;
   }

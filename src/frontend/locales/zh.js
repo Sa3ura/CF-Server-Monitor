@@ -507,6 +507,7 @@ export default {
   tgBotTokenRequired: '启用通知时必须填写 Telegram Bot Token',
   notificationWebhookUrlRequired: '启用自定义 Webhook 时必须填写 Webhook URL',
   disableOfflineNotify: '关闭离线通知',
+  disableIpChangeNotify: '关闭更换 IP 通知',
   disableNodeNotify: '关闭该节点通知',
   sendTestNotification: '发送测试',
   testNotificationSent: '测试通知发送成功，注意保存',

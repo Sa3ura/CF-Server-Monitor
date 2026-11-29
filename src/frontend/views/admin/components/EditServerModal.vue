@@ -227,12 +227,11 @@
       </div>
       <div class="form-row mobile-two-row">
         <div class="form-group flex-1">
+          <label class="form-label">&nbsp;</label>
           <div class="checkbox-item no-margin">
-            <input type="checkbox" v-model="editForm.ddns_enabled">
-            <label>
-              <b>{{ trans.ddnsEnabled || 'DDNS' }}</b>
-              <HelpTooltip :text="trans.ddnsTip" />
-            </label>
+            <input id="edit_ddns_enabled" type="checkbox" v-model="editForm.ddns_enabled">
+            <label for="edit_ddns_enabled"><b>{{ trans.ddnsEnabled || 'DDNS' }}</b></label>
+            <HelpTooltip :text="trans.ddnsTip" />
           </div>
         </div>
         <div class="form-group flex-1">
@@ -255,39 +254,49 @@
           </select>
         </div>
       </div>
-      <div class="form-row">
+      <div class="form-row mobile-two-row">
         <div class="form-group flex-1">
           <div class="checkbox-item no-margin">
-            <input type="checkbox" v-model="editForm.auto_renewal">
-            <label>
+            <input id="edit_auto_renewal" type="checkbox" v-model="editForm.auto_renewal">
+            <label for="edit_auto_renewal">
               <b>{{ trans.autoRenewal }}</b>
             </label>
           </div>
         </div>
 
-        <div class="form-group">
+        <div class="form-group flex-1">
           <div class="checkbox-item no-margin">
-            <input type="checkbox" :checked="editForm.auto_update" @change="handleAutoUpdateChange">
-            <label>
+            <input id="edit_auto_update" type="checkbox" :checked="editForm.auto_update" @change="handleAutoUpdateChange">
+            <label for="edit_auto_update">
               <b>{{ trans.autoUpdate }}</b>
             </label>
           </div>
         </div>
 
-        <div class="form-group">
+        <div class="form-group flex-1">
           <div class="checkbox-item no-margin">
-            <input type="checkbox" v-model="editForm.is_hidden">
-            <label>
+            <input id="edit_is_hidden" type="checkbox" v-model="editForm.is_hidden">
+            <label for="edit_is_hidden">
               <b>{{ trans.hideFromPublic }}</b>
             </label>
           </div>
         </div>
-
-        <div v-if="hasNodeNotificationOptions" class="form-group">
+      </div>
+      <div v-if="hasNodeNotificationOptions || hasNotificationChannel" class="form-row mobile-two-row">
+        <div v-if="hasNodeNotificationOptions" class="form-group flex-1">
           <div class="checkbox-item no-margin">
-            <input type="checkbox" v-model="editForm.offline_notify_disabled">
-            <label>
+            <input id="edit_offline_notify_disabled" type="checkbox" v-model="editForm.offline_notify_disabled">
+            <label for="edit_offline_notify_disabled">
               <b>{{ trans.disableOfflineNotify }}</b>
+            </label>
+          </div>
+        </div>
+
+        <div v-if="hasNotificationChannel" class="form-group flex-1">
+          <div class="checkbox-item no-margin">
+            <input id="edit_ip_change_notify_disabled" type="checkbox" v-model="editForm.ip_change_notify_disabled">
+            <label for="edit_ip_change_notify_disabled">
+              <b>{{ trans.disableIpChangeNotify }}</b>
             </label>
           </div>
         </div>
@@ -357,10 +366,14 @@ const normalizeTgNotifySetting = (value) => {
   return '0'
 }
 
+const hasNotificationChannel = computed(() => (
+  !!props.settings.tg_bot_token ||
+  !!props.settings.notification_webhook_enabled ||
+  !!props.settings.discord_bot_enabled
+))
 const isOfflineNotifyEnabled = computed(() => normalizeTgNotifySetting(props.settings.tg_notify) !== '0')
 const hasNodeNotificationOptions = computed(() => (
-  (!!props.settings.tg_bot_token || !!props.settings.notification_webhook_enabled || !!props.settings.discord_bot_enabled) &&
-  isOfflineNotifyEnabled.value
+  hasNotificationChannel.value && isOfflineNotifyEnabled.value
 ))
 const isWssReportEnabled = computed(() => props.settings.wss_report_enabled === true)
 

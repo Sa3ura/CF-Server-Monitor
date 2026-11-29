@@ -507,6 +507,7 @@ export default {
   tgBotTokenRequired: '通知を有効にする場合、Telegram Bot Token は必須です',
   notificationWebhookUrlRequired: 'カスタム Webhook を有効にする場合、Webhook URL は必須です',
   disableOfflineNotify: 'オフライン通知を無効化',
+  disableIpChangeNotify: 'IP 変更通知を無効化',
   disableNodeNotify: 'このノードの通知を無効化',
   sendTestNotification: 'テスト送信',
   testNotificationSent: 'テスト通知を送信しました。保存を忘れずに。',

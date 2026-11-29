@@ -507,6 +507,7 @@ export default {
   tgBotTokenRequired: 'Telegram Bot Token wajib diisi bila notifikasi diaktifkan',
   notificationWebhookUrlRequired: 'URL Webhook wajib diisi bila webhook kustom diaktifkan',
   disableOfflineNotify: 'Nonaktifkan Notifikasi Offline',
+  disableIpChangeNotify: 'Nonaktifkan Notifikasi Perubahan IP',
   disableNodeNotify: 'Nonaktifkan Notifikasi Node Ini',
   sendTestNotification: 'Kirim Uji',
   testNotificationSent: 'Notifikasi uji berhasil dikirim. Jangan lupa simpan.',

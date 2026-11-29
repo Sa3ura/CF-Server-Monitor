@@ -507,6 +507,7 @@ export default {
   tgBotTokenRequired: 'Le token du bot Telegram est requis lorsque les notifications sont activées',
   notificationWebhookUrlRequired: 'L’URL du Webhook est requise lorsque le webhook personnalisé est activé',
   disableOfflineNotify: 'Désactiver la notification hors ligne',
+  disableIpChangeNotify: 'Désactiver la notification de changement d\'IP',
   disableNodeNotify: 'Désactiver les notifications de ce nœud',
   sendTestNotification: 'Envoyer un test',
   testNotificationSent: 'Notification de test envoyée. N’oubliez pas d’enregistrer.',
