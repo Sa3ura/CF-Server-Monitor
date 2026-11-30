@@ -4,7 +4,10 @@
       <div class="three-net-column" aria-label="Ping">
         <div class="three-net-row" v-for="row in threeNetDetails" :key="'ping-' + row.key">
           <div class="three-net-head">
-            <span class="three-net-name">{{ row.label }}</span>
+            <span class="three-net-label-group">
+              <span class="three-net-name">{{ row.label }}</span>
+              <span v-if="row.routeType" :class="['route-badge', 'route-tier-' + row.routeTier]">{{ row.routeType }}</span>
+            </span>
             <strong class="three-net-value" :style="{ color: getPingColor(row.latestPing) }">{{ formatPingValue(row.latestPing) }}</strong>
           </div>
           <div class="three-net-buckets">
@@ -42,15 +45,25 @@
     <template v-if="variant === 'ring'">
       <span class="server-card-ping-chip" v-for="p in pingList.filter(x => x.value !== 0).slice(0, 4)" :key="p.label">
         <span class="server-card-ping-label">{{ p.label }}</span>
+        <span v-if="p.routeType" :class="['route-badge', 'route-badge-compact', 'route-tier-' + p.routeTier]">{{ p.routeType }}</span>
         <span class="server-card-ping-val" :style="{ color: getPingColor(p.value) }">{{ isPingValid(p.value) ? p.value + 'ms' : timeoutText }}</span>
       </span>
     </template>
     <template v-else>
       <div class="ping-item" v-for="p in pingList.filter(x => x.value !== 0).slice(0, 4)" :key="p.label">
-        <span class="ping-label">{{ p.label }}</span>
+        <span class="ping-label">
+          {{ p.label }}
+          <span v-if="p.routeType" :class="['route-badge', 'route-badge-compact', 'route-tier-' + p.routeTier]">{{ p.routeType }}</span>
+        </span>
         <span class="ping-value" :style="{ color: getPingColor(p.value) }">{{ !isPingValid(p.value) ? timeoutText : p.value + 'ms' }}</span>
       </div>
     </template>
+  </div>
+  <div v-else-if="hasRouteData" :class="['route-badge-strip', { 'route-badge-strip-ring': variant === 'ring' }]">
+    <span v-for="item in routeList" :key="item.key" class="route-strip-item">
+      <span class="route-strip-carrier">{{ item.label }}</span>
+      <span :class="['route-badge', 'route-tier-' + item.tier]">{{ item.value }}</span>
+    </span>
   </div>
 </template>
 
@@ -84,6 +97,14 @@ defineProps({
   pingList: {
     type: Array,
     default: () => []
+  },
+  routeList: {
+    type: Array,
+    default: () => []
+  },
+  hasRouteData: {
+    type: Boolean,
+    default: false
   },
   timeoutText: {
     type: String,

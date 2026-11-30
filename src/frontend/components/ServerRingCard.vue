@@ -120,6 +120,8 @@
         :show-ping-fallback="threeNetPanelCount > 0"
         :has-ping-data="hasPingData"
         :ping-list="pingList"
+        :route-list="routeList"
+        :has-route-data="hasRouteData"
         :timeout-text="trans.timeout"
         :get-ping-color="getPingColor"
         :get-loss-color="getLossColor"
@@ -189,6 +191,8 @@ const {
   threeNetDetails,
   hasThreeNetDetails,
   threeNetPanelCount,
+  routeList,
+  hasRouteData,
   getPublicAssetUrl,
   tagList,
   tagColorClass,

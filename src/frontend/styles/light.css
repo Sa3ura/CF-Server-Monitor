@@ -94,3 +94,21 @@ body.light .highlight-box {
 }
 
 /* 响应式布局 - 浅色主题继承 main.css 的响应式样式 */
+
+body.light .route-tier-premium {
+  color: #b45309;
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(217, 119, 6, 0.35);
+}
+
+body.light .route-tier-optimized {
+  color: #0f766e;
+  background: rgba(13, 148, 136, 0.12);
+  border-color: rgba(13, 148, 136, 0.3);
+}
+
+body.light .route-tier-standard {
+  color: #1d4ed8;
+  background: rgba(37, 99, 235, 0.1);
+  border-color: rgba(37, 99, 235, 0.25);
+}

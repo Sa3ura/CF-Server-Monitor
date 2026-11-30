@@ -5,6 +5,7 @@ import { currentLang, useTranslation } from '../utils/i18n'
 import { getThreeNetPanelCount } from '../utils/themeOptions'
 import { LATENCY_WINDOW, PING } from '../utils/constants'
 import { formatBillingPrice } from '../utils/server.js'
+import { extractServerRoutes, getRouteTier, normalizeRouteLabel } from '../../utils/routeType.js'
 
 export const DEFAULT_SERVER_CARD_CONFIG = {
   show_price: true,
@@ -425,9 +426,15 @@ export function useServerCardData(props) {
       (typeof point.loss === 'number' && Number.isFinite(point.loss))
     ))
 
+    const isThreeNet = def.key === 'ct' || def.key === 'cu' || def.key === 'cm'
+    const routeType = isThreeNet ? normalizeRouteLabel(props.server[`route_${def.key}`]) : ''
+    const routeTier = getRouteTier(routeType)
+
     return {
       ...def,
       label,
+      routeType,
+      routeTier,
       latestPing: getLatestSeriesValue(pingSeries, props.server[def.pingField]),
       averageLoss: getAverageSeriesValue(lossSeries, props.server[def.lossField]),
       title: hasMeasuredPoint ? '' : `${label} ${trans.value.offline}`,
@@ -449,16 +456,32 @@ export function useServerCardData(props) {
 
   const hasThreeNetDetails = computed(() => threeNetDetails.value.length > 0)
 
+  const routeLabels = computed(() => ({
+    ct: String(props.sysConfig?.custom_ct_name || trans.value.customCt || 'CT'),
+    cu: String(props.sysConfig?.custom_cu_name || trans.value.customCu || 'CU'),
+    cm: String(props.sysConfig?.custom_cm_name || trans.value.customCm || 'CM')
+  }))
+  const routeList = computed(() => extractServerRoutes(props.server, routeLabels.value))
+  const hasRouteData = computed(() => routeList.value.length > 0)
+
   const pingList = computed(() => [
-    { label: 'CT', value: props.server.ping_ct },
-    { label: 'CU', value: props.server.ping_cu },
-    { label: 'CM', value: props.server.ping_cm },
-    { label: 'BGP', value: props.server.ping_bd },
-    { label: props.server.node_1_name || 'Node 1', value: props.server.ping_node_1 },
-    { label: props.server.node_2_name || 'Node 2', value: props.server.ping_node_2 },
-    { label: props.server.node_3_name || 'Node 3', value: props.server.ping_node_3 },
-    { label: props.server.node_4_name || 'Node 4', value: props.server.ping_node_4 }
-  ].filter(ping => !isPingDisabled(ping.value)))
+    { key: 'ct', label: 'CT', value: props.server.ping_ct },
+    { key: 'cu', label: 'CU', value: props.server.ping_cu },
+    { key: 'cm', label: 'CM', value: props.server.ping_cm },
+    { key: 'bd', label: 'BGP', value: props.server.ping_bd },
+    { key: 'node_1', label: props.server.node_1_name || 'Node 1', value: props.server.ping_node_1 },
+    { key: 'node_2', label: props.server.node_2_name || 'Node 2', value: props.server.ping_node_2 },
+    { key: 'node_3', label: props.server.node_3_name || 'Node 3', value: props.server.ping_node_3 },
+    { key: 'node_4', label: props.server.node_4_name || 'Node 4', value: props.server.ping_node_4 }
+  ].filter(ping => !isPingDisabled(ping.value)).map(ping => {
+    const isThreeNet = ping.key === 'ct' || ping.key === 'cu' || ping.key === 'cm'
+    const routeType = isThreeNet ? normalizeRouteLabel(props.server[`route_${ping.key}`]) : ''
+    return {
+      ...ping,
+      routeType,
+      routeTier: getRouteTier(routeType)
+    }
+  }))
 
   const hasPingData = computed(() => pingList.value.length > 0)
 
@@ -516,6 +539,8 @@ export function useServerCardData(props) {
     threeNetDetails,
     hasThreeNetDetails,
     threeNetPanelCount,
+    routeList,
+    hasRouteData,
     getPublicAssetUrl,
     formatBytes
   }

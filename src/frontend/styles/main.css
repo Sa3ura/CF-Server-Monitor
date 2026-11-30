@@ -5546,3 +5546,128 @@ body.mikus-theme .mikus-stats-mascot-img {
         padding: 12px;
     }
 }
+
+/* ==========================================================================
+   Three-Network Route Badges & Probe Command Layout
+   ========================================================================== */
+.three-net-label-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.route-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    border-radius: 3px;
+    font-size: 10px;
+    font-weight: 650;
+    line-height: 1.35;
+    letter-spacing: 0.2px;
+    white-space: nowrap;
+    flex: 0 0 auto;
+    border: 1px solid transparent;
+}
+
+.route-badge-compact {
+    padding: 0 4px;
+    font-size: 9.5px;
+}
+
+.route-tier-premium {
+    color: var(--accent-yellow);
+    background: color-mix(in srgb, var(--accent-yellow) 16%, transparent);
+    border-color: color-mix(in srgb, var(--accent-yellow) 38%, transparent);
+}
+
+.route-tier-optimized {
+    color: var(--accent-cyan);
+    background: color-mix(in srgb, var(--accent-cyan) 15%, transparent);
+    border-color: color-mix(in srgb, var(--accent-cyan) 36%, transparent);
+}
+
+.route-tier-standard {
+    color: var(--accent-blue);
+    background: color-mix(in srgb, var(--accent-blue) 14%, transparent);
+    border-color: color-mix(in srgb, var(--accent-blue) 32%, transparent);
+}
+
+.route-tier-default {
+    color: var(--text-secondary);
+    background: color-mix(in srgb, var(--text-secondary) 12%, transparent);
+    border-color: color-mix(in srgb, var(--text-secondary) 28%, transparent);
+}
+
+.route-badge-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    padding: 8px;
+    background: var(--bg-secondary);
+    border-radius: 4px;
+    border: 1px solid var(--border-color);
+}
+
+.route-badge-strip-ring {
+    background: transparent;
+    border-color: transparent;
+    padding: 4px 0 0;
+}
+
+.route-strip-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+}
+
+.route-strip-carrier {
+    color: var(--text-secondary);
+    font-weight: 600;
+}
+
+.table-route-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 4px;
+}
+
+.detail-route-list {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    align-items: center;
+}
+
+.detail-route-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.detail-route-carrier {
+    color: var(--text-secondary);
+    font-size: 12px;
+}
+
+.route-cmd-section {
+    margin-top: 10px;
+}
+
+.route-cmd-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+.route-cmd-header .form-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}

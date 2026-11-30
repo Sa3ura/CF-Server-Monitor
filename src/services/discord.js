@@ -3,6 +3,7 @@ import { getAllServers } from '../utils/cache.js';
 import { mergeMetricsIntoServer } from '../utils/metrics.js';
 import { getWorkerLatestReportUpdates } from '../utils/latestReportCache.js';
 import { GB, getTrafficUsageBytes, normalizeTrafficLimitGb } from '../utils/traffic.js';
+import { formatRouteSummary, normalizeRouteLabel } from '../utils/routeType.js';
 import {
   detectBillingCycle,
   detectCurrencySymbol,
@@ -100,15 +101,23 @@ const BILLING_CYCLE_MONTHS = Object.freeze({
 });
 
 const PING_PROBE_DEFS = Object.freeze([
-  { pingField: 'ping_ct', lossField: 'loss_ct', nameKey: 'custom_ct_name', fallback: 'CT' },
-  { pingField: 'ping_cu', lossField: 'loss_cu', nameKey: 'custom_cu_name', fallback: 'CU' },
-  { pingField: 'ping_cm', lossField: 'loss_cm', nameKey: 'custom_cm_name', fallback: 'CM' },
-  { pingField: 'ping_bd', lossField: 'loss_bd', nameKey: 'custom_bd_name', fallback: 'BGP' },
-  { pingField: 'ping_node_1', lossField: 'loss_node_1', nameKey: 'node_1_name', fallback: 'Node 1' },
-  { pingField: 'ping_node_2', lossField: 'loss_node_2', nameKey: 'node_2_name', fallback: 'Node 2' },
-  { pingField: 'ping_node_3', lossField: 'loss_node_3', nameKey: 'node_3_name', fallback: 'Node 3' },
-  { pingField: 'ping_node_4', lossField: 'loss_node_4', nameKey: 'node_4_name', fallback: 'Node 4' }
+  { key: 'ct', pingField: 'ping_ct', lossField: 'loss_ct', nameKey: 'custom_ct_name', fallback: 'CT' },
+  { key: 'cu', pingField: 'ping_cu', lossField: 'loss_cu', nameKey: 'custom_cu_name', fallback: 'CU' },
+  { key: 'cm', pingField: 'ping_cm', lossField: 'loss_cm', nameKey: 'custom_cm_name', fallback: 'CM' },
+  { key: 'bd', pingField: 'ping_bd', lossField: 'loss_bd', nameKey: 'custom_bd_name', fallback: 'BGP' },
+  { key: 'node_1', pingField: 'ping_node_1', lossField: 'loss_node_1', nameKey: 'node_1_name', fallback: 'Node 1' },
+  { key: 'node_2', pingField: 'ping_node_2', lossField: 'loss_node_2', nameKey: 'node_2_name', fallback: 'Node 2' },
+  { key: 'node_3', pingField: 'ping_node_3', lossField: 'loss_node_3', nameKey: 'node_3_name', fallback: 'Node 3' },
+  { key: 'node_4', pingField: 'ping_node_4', lossField: 'loss_node_4', nameKey: 'node_4_name', fallback: 'Node 4' }
 ]);
+
+function getDiscordRouteLabels(settings = {}) {
+  return {
+    ct: String(settings?.custom_ct_name || '').trim() || 'CT',
+    cu: String(settings?.custom_cu_name || '').trim() || 'CU',
+    cm: String(settings?.custom_cm_name || '').trim() || 'CM'
+  };
+}
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DISCORD_USER_AGENT = 'DiscordBot (https://github.com/huilang-me/CF-Server-Monitor, 1.0)';
@@ -659,6 +668,7 @@ export function buildStatusCommandEmbed(servers = [], latestMetricsMap = new Map
   const labels = messages?.discord || {};
   const siteTitle = String(settings?.site_title || '').trim();
   const customTemplate = String(settings?.discord_status_template || '').trim();
+  const routeLabels = getDiscordRouteLabels(settings);
 
   let onlineCount = 0;
   let offlineCount = 0;
@@ -705,9 +715,14 @@ export function buildStatusCommandEmbed(servers = [], latestMetricsMap = new Map
     const lastSeenText = lastTs > 0
       ? (typeof labels.lastSeen === 'function' ? labels.lastSeen(formatDuration((now - lastTs) / 1000, 2)) : `${formatDuration((now - lastTs) / 1000, 2)} ago`)
       : (labels.noReport || 'No report');
+    const routeCt = normalizeRouteLabel(merged.route_ct);
+    const routeCu = normalizeRouteLabel(merged.route_cu);
+    const routeCm = normalizeRouteLabel(merged.route_cm);
+    const routesSummary = formatRouteSummary(merged, routeLabels);
+    const routesSuffix = routesSummary ? `\n-# 🛤️ ${routesSummary}` : '';
     const defaultDetail = isOnline
-      ? `\`CPU\` ${cpuBar} **${cpu}%**${getInlineLoadBadge(cpuNum)}\n\`RAM\` ${ramBar} **${ramPct}%**${getInlineLoadBadge(ramNum)}\n-# ↓${downShort} ↑${upShort} · ${uptimeShort}`
-      : `${labels.offline || 'Offline'} · ${lastSeenText}`;
+      ? `\`CPU\` ${cpuBar} **${cpu}%**${getInlineLoadBadge(cpuNum)}\n\`RAM\` ${ramBar} **${ramPct}%**${getInlineLoadBadge(ramNum)}\n-# ↓${downShort} ↑${upShort} · ${uptimeShort}${routesSuffix}`
+      : `${labels.offline || 'Offline'} · ${lastSeenText}${routesSuffix}`;
 
     nodeEntries.push({
       isOnline,
@@ -743,6 +758,10 @@ export function buildStatusCommandEmbed(servers = [], latestMetricsMap = new Map
         uptime,
         uptime_short: uptimeShort,
         last_seen: lastSeenText,
+        route_ct: routeCt,
+        route_cu: routeCu,
+        route_cm: routeCm,
+        routes: routesSummary,
         detail: defaultDetail
       }
     });
@@ -913,8 +932,11 @@ function extractActiveProbes(merged = {}, settings = {}) {
     const hasLoss = Number.isFinite(lossNum) && lossNum > 0;
     if (!hasPing && !hasLoss) continue;
     const label = String(settings?.[def.nameKey] || '').trim() || def.fallback;
+    const isThreeNet = def.key === 'ct' || def.key === 'cu' || def.key === 'cm';
+    const routeType = isThreeNet ? normalizeRouteLabel(merged[`route_${def.key}`]) : '';
     probes.push({
       label,
+      routeType,
       ping: hasPing ? Math.round(pingNum) : null,
       loss: Number.isFinite(lossNum) && lossNum >= 0 ? Math.round(lossNum) : null
     });
@@ -1064,6 +1086,16 @@ export function buildNodeDetailEmbed(server, latestMetricsMap = new Map(), realt
     }
   }
 
+  // Three-network routes
+  const routesFormatted = formatRouteSummary(merged, getDiscordRouteLabels(settings), { codeStyle: true });
+  if (routesFormatted) {
+    fields.push({
+      name: `🛤️ ${labels.routes || 'Three-Net Routes'}`,
+      value: truncateText(routesFormatted, 1024),
+      inline: false
+    });
+  }
+
   // Latency probes
   const probes = extractActiveProbes(merged, settings);
   if (probes.length > 0) {
@@ -1071,7 +1103,8 @@ export function buildNodeDetailEmbed(server, latestMetricsMap = new Map(), realt
       const icon = getLatencyIcon(p.ping, p.loss);
       const pingStr = p.ping !== null ? `**${p.ping}ms**` : '--';
       const lossStr = p.loss !== null && p.loss > 0 ? ` (${p.loss}%)` : '';
-      return `${icon} ${p.label}: ${pingStr}${lossStr}`;
+      const routeSuffix = p.routeType ? ` [${p.routeType}]` : '';
+      return `${icon} ${p.label}${routeSuffix}: ${pingStr}${lossStr}`;
     }).join(' · ');
     fields.push({
       name: labels.latency || 'Latency',
@@ -1344,7 +1377,7 @@ export function buildPingCommandEmbed(servers = [], latestMetricsMap = new Map()
     const probes = extractActiveProbes(snap.merged, settings);
     const title = truncateText(`📡 ${snap.displayName} · ${labels.pingTitle || 'Network Latency'}`, 256);
     const fields = probes.map(p => ({
-      name: `${getLatencyIcon(p.ping, p.loss)} ${p.label}`,
+      name: `${getLatencyIcon(p.ping, p.loss)} ${p.label}${p.routeType ? ` [${p.routeType}]` : ''}`,
       value: `${p.ping !== null ? `**${p.ping} ms**` : '--'}${p.loss !== null ? `\n-# ${labels.loss || 'Loss'}: ${p.loss}%` : ''}`,
       inline: true
     }));
@@ -1392,7 +1425,8 @@ export function buildPingCommandEmbed(servers = [], latestMetricsMap = new Map()
     const value = truncateText(row.probes.map(p => {
       const pingText = p.ping !== null ? `**${p.ping}ms**` : '--';
       const lossText = p.loss !== null && p.loss > 0 ? ` (${p.loss}%)` : '';
-      return `${p.label} ${pingText}${lossText}`;
+      const routeSuffix = p.routeType ? ` [${p.routeType}]` : '';
+      return `${p.label}${routeSuffix} ${pingText}${lossText}`;
     }).join('\n'), 1024);
     if (charBudget - (name.length + value.length) < 0) {
       overflowCount++;

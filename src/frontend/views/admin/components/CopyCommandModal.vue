@@ -154,6 +154,22 @@
         </div>
       </div>
 
+      <div v-if="routeCheckCommand && targetOs !== 'windows'" class="form-group route-cmd-section">
+        <div class="route-cmd-header">
+          <label class="form-label no-margin">
+            {{ trans.routeCheckCommand || 'Three-Net Route Probe' }}
+            <HelpTooltip :text="trans.routeCheckTip" />
+          </label>
+          <button type="button" @click="$emit('copy-route-cmd')" class="btn btn-sm">
+            {{ copiedRouteCmd ? '✅ ' + trans.copied : '📋 ' + trans.copy }}
+          </button>
+        </div>
+        <div class="cmd-output-wrapper" :class="{ copied: copiedRouteCmd }">
+          <span class="cmd-prompt">$</span>
+          <pre class="cmd-output">{{ routeCheckCommand }}</pre>
+        </div>
+      </div>
+
       <div class="modal-footer flex-justify-between">
         <div class="flex items-center gap-2">
           <button @click="$emit('copy-cmd')" class="btn btn-primary">{{ copiedCmd ? '✅ ' + trans.copied : '📋 ' + trans.copy }}</button> &nbsp; <button @click="$emit('open-edit-from-copy')" class="btn btn-blue">✏️ {{ trans.edit }}</button>
@@ -195,12 +211,15 @@ const props = defineProps({
   txCorrection: { type: [Number, String], default: '' },
   autoUpdate: { type: Boolean, default: false },
   installCommand: { type: String, default: '' },
-  copiedCmd: { type: Boolean, default: false }
+  copiedCmd: { type: Boolean, default: false },
+  routeCheckCommand: { type: String, default: '' },
+  copiedRouteCmd: { type: Boolean, default: false }
 })
 
 const emit = defineEmits([
   'close',
   'copy-cmd',
+  'copy-route-cmd',
   'open-edit-from-copy',
   'update:target-os',
   'update:install-mode',

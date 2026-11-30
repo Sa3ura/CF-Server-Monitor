@@ -98,7 +98,10 @@ export async function addServerColumns(db) {
       pending_ip_count: "INTEGER DEFAULT 0",
       ddns_enabled: "TEXT DEFAULT '0'",
       ddns_domain: "TEXT DEFAULT ''",
-      ddns_record_type: "TEXT DEFAULT 'AUTO'"
+      ddns_record_type: "TEXT DEFAULT 'AUTO'",
+      route_ct: "TEXT DEFAULT ''",
+      route_cu: "TEXT DEFAULT ''",
+      route_cm: "TEXT DEFAULT ''"
     };
     
     let added = 0;

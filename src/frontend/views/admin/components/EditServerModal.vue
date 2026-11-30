@@ -227,6 +227,56 @@
       </div>
       <div class="form-row mobile-two-row">
         <div class="form-group flex-1">
+          <label class="form-label">{{ trans.routeCt || 'CT Route' }}</label>
+          <input
+            type="text"
+            name="edit_route_ct"
+            autocomplete="off"
+            list="route_ct_presets"
+            maxlength="32"
+            v-model.trim="editForm.route_ct"
+            class="form-input"
+            :placeholder="trans.routePlaceholder || 'CN2 GIA / 9929 / CMIN2'"
+          >
+          <datalist id="route_ct_presets">
+            <option v-for="preset in ROUTE_PRESETS.ct" :key="preset" :value="preset" />
+          </datalist>
+        </div>
+        <div class="form-group flex-1">
+          <label class="form-label">{{ trans.routeCu || 'CU Route' }}</label>
+          <input
+            type="text"
+            name="edit_route_cu"
+            autocomplete="off"
+            list="route_cu_presets"
+            maxlength="32"
+            v-model.trim="editForm.route_cu"
+            class="form-input"
+            :placeholder="trans.routePlaceholder || 'CN2 GIA / 9929 / CMIN2'"
+          >
+          <datalist id="route_cu_presets">
+            <option v-for="preset in ROUTE_PRESETS.cu" :key="preset" :value="preset" />
+          </datalist>
+        </div>
+        <div class="form-group flex-1">
+          <label class="form-label">{{ trans.routeCm || 'CM Route' }}</label>
+          <input
+            type="text"
+            name="edit_route_cm"
+            autocomplete="off"
+            list="route_cm_presets"
+            maxlength="32"
+            v-model.trim="editForm.route_cm"
+            class="form-input"
+            :placeholder="trans.routePlaceholder || 'CN2 GIA / 9929 / CMIN2'"
+          >
+          <datalist id="route_cm_presets">
+            <option v-for="preset in ROUTE_PRESETS.cm" :key="preset" :value="preset" />
+          </datalist>
+        </div>
+      </div>
+      <div class="form-row mobile-two-row">
+        <div class="form-group flex-1">
           <label class="form-label">&nbsp;</label>
           <div class="checkbox-item no-margin">
             <input id="edit_ddns_enabled" type="checkbox" v-model="editForm.ddns_enabled">
@@ -313,6 +363,7 @@
 import { computed, watch } from 'vue'
 import HelpTooltip from '../../../components/HelpTooltip.vue'
 import { PING_NODE_FIELDS, validatePingNode } from '../../../utils/pingNode.js'
+import { ROUTE_PRESETS } from '../../../../utils/routeType.js'
 import { currentLang } from '../../../utils/i18n.js'
 import { BILLING_CYCLES, CURRENCY_OPTIONS, getLocalizedOptionField, normalizePrice, renewExpireDateIfNeeded } from '../../../utils/server.js'
 

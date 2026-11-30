@@ -134,6 +134,24 @@
           <BatchEditField v-for="(field, index) in ['node_1', 'node_2', 'node_3', 'node_4']" :key="field" :enabled="enabled[field]" :label="settings[`${field}_name`] || `Node ${index + 1}`" @toggle="toggleField(field, $event)">
             <input type="text" v-model.trim="form[field]" class="form-input" :disabled="!enabled[field]" :placeholder="settings[field] || 'host[:port] / [IPv6]:port'">
           </BatchEditField>
+          <BatchEditField :enabled="enabled.route_ct" :label="trans.routeCt || 'CT Route'" @toggle="toggleField('route_ct', $event)">
+            <input type="text" v-model.trim="form.route_ct" class="form-input" :disabled="!enabled.route_ct" list="batch_route_ct_presets" maxlength="32" :placeholder="trans.routePlaceholder || 'CN2 GIA / 9929 / CMIN2'">
+            <datalist id="batch_route_ct_presets">
+              <option v-for="preset in ROUTE_PRESETS.ct" :key="preset" :value="preset" />
+            </datalist>
+          </BatchEditField>
+          <BatchEditField :enabled="enabled.route_cu" :label="trans.routeCu || 'CU Route'" @toggle="toggleField('route_cu', $event)">
+            <input type="text" v-model.trim="form.route_cu" class="form-input" :disabled="!enabled.route_cu" list="batch_route_cu_presets" maxlength="32" :placeholder="trans.routePlaceholder || 'CN2 GIA / 9929 / CMIN2'">
+            <datalist id="batch_route_cu_presets">
+              <option v-for="preset in ROUTE_PRESETS.cu" :key="preset" :value="preset" />
+            </datalist>
+          </BatchEditField>
+          <BatchEditField :enabled="enabled.route_cm" :label="trans.routeCm || 'CM Route'" @toggle="toggleField('route_cm', $event)">
+            <input type="text" v-model.trim="form.route_cm" class="form-input" :disabled="!enabled.route_cm" list="batch_route_cm_presets" maxlength="32" :placeholder="trans.routePlaceholder || 'CN2 GIA / 9929 / CMIN2'">
+            <datalist id="batch_route_cm_presets">
+              <option v-for="preset in ROUTE_PRESETS.cm" :key="preset" :value="preset" />
+            </datalist>
+          </BatchEditField>
         </div>
 
         <div class="batch-edit-section">
@@ -176,6 +194,7 @@
 <script setup>
 import { computed } from 'vue'
 import BatchEditField from './BatchEditField.vue'
+import { ROUTE_PRESETS } from '../../../../utils/routeType.js'
 import { currentLang } from '../../../utils/i18n.js'
 import { BILLING_CYCLES, CURRENCY_OPTIONS, getLocalizedOptionField } from '../../../utils/server.js'
 

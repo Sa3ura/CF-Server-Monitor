@@ -108,6 +108,15 @@
           <span class="sysinfo-label">⏰ {{ trans.lastUpdate }}</span>
           <span class="sysinfo-value sysinfo-small">{{ lastUpdateText }}</span>
         </div>
+        <div class="sysinfo-item" v-if="serverRoutes.length > 0">
+          <span class="sysinfo-label">🛤️ {{ trans.threeNetRoutes }}</span>
+          <span class="sysinfo-value detail-route-list">
+            <span v-for="r in serverRoutes" :key="r.key" class="detail-route-item">
+              <span class="detail-route-carrier">{{ r.label }}</span>
+              <span :class="['route-badge', 'route-tier-' + r.tier]">{{ r.value }}</span>
+            </span>
+          </span>
+        </div>
       </div>
     </div>
 
@@ -335,7 +344,9 @@
           <div class="chart-header-actions">
             <div class="ping-indicator">
               <span v-for="item in visiblePingStats" :key="item.field" :class="item.className">
-                {{ item.label }} <b>{{ item.value !== null ? item.value + 'ms' : 'Timeout' }}</b>
+                {{ item.label }}
+                <span v-if="item.routeType" :class="['route-badge', 'route-badge-compact', 'route-tier-' + item.routeTier]">{{ item.routeType }}</span>
+                <b>{{ item.value !== null ? item.value + 'ms' : 'Timeout' }}</b>
               </span>
             </div>
             <ChartExpandButton :expanded="isChartExpanded('ping')" @toggle="toggleChartExpanded('ping')" />
@@ -412,6 +423,7 @@ import { CHART, HISTORY } from '../utils/constants'
 import { formatDateTime, normalizeTimestamp as normalizeMetricTimestamp } from '../utils/time.js'
 import useTheme from '../composables/useTheme'
 import { isDisabledProbeMetric } from '../utils/server.js'
+import { extractServerRoutes, getRouteTier, normalizeRouteLabel } from '../../utils/routeType.js'
 import { resolvePlaybackCursor } from '../utils/playback.js'
 import { applyMikusThemeOptions } from '../utils/themeOptions.js'
 
@@ -769,16 +781,29 @@ const avgLossRefs = {
   loss_node_4: avgLossNode4
 }
 
+const serverRoutes = computed(() => extractServerRoutes(server.value, {
+  ct: pingLabel('ct'),
+  cu: pingLabel('cu'),
+  cm: pingLabel('cm')
+}))
+
 const visiblePingFields = computed(() => PING_FIELD_DEFS.filter(item => {
   const value = server.value[item.field]
   return value !== undefined && !isDisabledProbeMetric(value)
 }))
 const hasPingData = computed(() => visiblePingFields.value.length > 0)
-const visiblePingStats = computed(() => visiblePingFields.value.map(item => ({
-  ...item,
-  label: pingLabel(item.field.replace('ping_', '')),
-  value: avgPingRefs[item.field].value
-})))
+const visiblePingStats = computed(() => visiblePingFields.value.map(item => {
+  const key = item.field.replace('ping_', '')
+  const isThreeNet = key === 'ct' || key === 'cu' || key === 'cm'
+  const routeType = isThreeNet ? normalizeRouteLabel(server.value[`route_${key}`]) : ''
+  return {
+    ...item,
+    label: pingLabel(key),
+    routeType,
+    routeTier: getRouteTier(routeType),
+    value: avgPingRefs[item.field].value
+  }
+}))
 const visibleLossFields = computed(() => PING_FIELD_DEFS.filter(item => (
   server.value[item.field] !== undefined &&
   !isDisabledProbeMetric(server.value[item.field]) &&

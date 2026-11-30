@@ -218,7 +218,14 @@
               <td class="table-center-cell">
                 <div class="status-indicator table-status-indicator-inline" :style="{ background: getStatusColor(server) }"></div>
               </td>
-              <td><b class="table-server-name">{{ server.name }}</b></td>
+              <td>
+                <b class="table-server-name">{{ server.name }}</b>
+                <div v-if="getServerRoutes(server).length" class="table-route-badges">
+                  <span v-for="r in getServerRoutes(server)" :key="r.key" :class="['route-badge', 'route-badge-compact', 'route-tier-' + r.tier]">
+                    {{ r.label }} {{ r.value }}
+                  </span>
+                </div>
+              </td>
               <td>
                 <span v-if="server.region && server.region !== 'xx'" class="country-os-icons">
                   <img :src="getPublicAssetUrl('flags/' + getFlagRegionCode(server.region) + '.svg')" :alt="server.region" class="flag-img">
@@ -387,6 +394,7 @@ import { normalizeTimestamp as normalizeMetricTimestamp } from '../utils/time.js
 import { normalizeDashboardView, normalizeDisplayMode, resolveDisplayMode } from '../utils/displayMode.js'
 import { getPlaybackElapsedMs, resolvePlaybackCursor } from '../utils/playback.js'
 import { getMikusAssetUrl, isMikusThemeEnabled, normalizeThemeOptions, setMikusThemeClass } from '../utils/themeOptions.js'
+import { extractServerRoutes } from '../../utils/routeType.js'
 import {
   CURRENCY_SYMBOLS,
   DEFAULT_EXCHANGE_RATES,
@@ -694,6 +702,12 @@ const formatConnCount = (value) => {
 }
 
 const formatConnPair = (server) => `${formatConnCount(server.tcp_conn)} / ${formatConnCount(server.udp_conn)}`
+
+const getServerRoutes = (server) => extractServerRoutes(server, {
+  ct: sysConfig.value.custom_ct_name || trans.value.customCt || 'CT',
+  cu: sysConfig.value.custom_cu_name || trans.value.customCu || 'CU',
+  cm: sysConfig.value.custom_cm_name || trans.value.customCm || 'CM'
+})
 
 const formatSystemOs = (value) => {
   const raw = String(value || '').trim()

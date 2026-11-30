@@ -293,8 +293,11 @@
         :auto-update="autoUpdate"
         :install-command="getCustomInstallCommand()"
         :copied-cmd="copiedCmd"
+        :route-check-command="getRouteCheckCommand()"
+        :copied-route-cmd="copiedRouteCmd"
         @close="closeCopyModal"
         @copy-cmd="copyCustomCmd"
+        @copy-route-cmd="copyRouteCheckCmd"
         @update:target-os="targetOs = $event"
         @update:install-mode="installMode = $event"
         @update:install-gh-proxy="installGhProxy = $event"
@@ -635,6 +638,7 @@ import { copyTextToClipboard } from '../../utils/clipboard.js'
 import {
   buildAutoDiscoveryInstallCommand,
   buildCustomInstallCommand,
+  buildRouteCheckCommand,
   buildUninstallCommand
 } from '../../utils/install-command.js'
 import { normalizeLanguagePreference, normalizeNotificationLanguagePreference, t, useTranslation } from '../../utils/i18n'
@@ -1157,7 +1161,10 @@ const editForm = ref({
   ip_change_notify_disabled: false,
   ddns_enabled: false,
   ddns_domain: '',
-  ddns_record_type: 'AUTO'
+  ddns_record_type: 'AUTO',
+  route_ct: '',
+  route_cu: '',
+  route_cm: ''
 })
 
 const createBatchEditDefaults = () => ({
@@ -1192,7 +1199,10 @@ const createBatchEditDefaults = () => ({
   ip_change_notify_disabled: false,
   ddns_enabled: false,
   ddns_domain: '',
-  ddns_record_type: 'AUTO'
+  ddns_record_type: 'AUTO',
+  route_ct: '',
+  route_cu: '',
+  route_cm: ''
 })
 
 const batchEditForm = ref(createBatchEditDefaults())
@@ -1260,6 +1270,7 @@ const rxCorrection = ref('')
 const txCorrection = ref('')
 const autoUpdate = ref(false)
 const copiedCmd = ref(false)
+const copiedRouteCmd = ref(false)
 const showAutoDiscoveryModal = ref(false)
 const autoDiscoveryTargetOs = ref('linux')
 const autoDiscoveryInstallMode = ref('current-user')
@@ -2004,6 +2015,7 @@ const copyCmd = (serverId) => {
   txCorrection.value = server?.tx_correction ?? ''
   autoUpdate.value = server?.auto_update === '1' || server?.auto_update === 1 || server?.auto_update === true
   copiedCmd.value = false
+  copiedRouteCmd.value = false
   showCopyModal.value = true
 }
 
@@ -2026,6 +2038,12 @@ const getCustomInstallCommand = () => buildCustomInstallCommand({
   secret: apiSecret.value,
   ua: installUserAgent(),
   trans: trans.value
+})
+
+const getRouteCheckCommand = () => buildRouteCheckCommand({
+  host: selectedApiBase.value,
+  serverId: copyServerId.value,
+  secret: apiSecret.value
 })
 
 const getAutoDiscoveryInstallCommand = () => buildAutoDiscoveryInstallCommand({
@@ -2083,7 +2101,22 @@ const copyCustomCmd = async () => {
   }, 1500)
 }
 
+const copyRouteCheckCmd = async () => {
+  const cmd = getRouteCheckCommand()
+  const copied = await copyTextToClipboard(cmd)
+  if (!copied) {
+    alertMessage.value = trans.value.httpsRequired
+    return
+  }
+
+  copiedRouteCmd.value = true
+  setTimeout(() => {
+    copiedRouteCmd.value = false
+  }, 1500)
+}
+
 const closeCopyModal = () => {
+  copiedRouteCmd.value = false
   showCopyModal.value = false
 }
 
@@ -2154,7 +2187,10 @@ const createEditFormFromServer = (server) => ({
     ddns_domain: server.ddns_domain || '',
     ddns_record_type: ['A', 'AAAA', 'AUTO'].includes(String(server.ddns_record_type || '').toUpperCase())
       ? String(server.ddns_record_type).toUpperCase()
-      : 'AUTO'
+      : 'AUTO',
+    route_ct: server.route_ct || '',
+    route_cu: server.route_cu || '',
+    route_cm: server.route_cm || ''
 })
 
 const openEditModal = (server) => {
@@ -2246,7 +2282,10 @@ const buildEditPayloadFromForm = (form) => {
       ddns_domain: String(form.ddns_domain || '').trim().toLowerCase(),
       ddns_record_type: ['A', 'AAAA', 'AUTO'].includes(String(form.ddns_record_type || '').toUpperCase())
         ? String(form.ddns_record_type).toUpperCase()
-        : 'AUTO'
+        : 'AUTO',
+      route_ct: form.route_ct || '',
+      route_cu: form.route_cu || '',
+      route_cm: form.route_cm || ''
     },
     normalized: {
       price: normalizedPrice,
@@ -2330,7 +2369,10 @@ const saveEdit = async () => {
     ddns_domain: ddnsDomain,
     ddns_record_type: ['A', 'AAAA', 'AUTO'].includes(String(editForm.value.ddns_record_type || '').toUpperCase())
       ? String(editForm.value.ddns_record_type).toUpperCase()
-      : 'AUTO'
+      : 'AUTO',
+    route_ct: editForm.value.route_ct || '',
+    route_cu: editForm.value.route_cu || '',
+    route_cm: editForm.value.route_cm || ''
   }
 
   try {

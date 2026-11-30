@@ -10,6 +10,7 @@ import { addServerColumns } from '../database/updateDatabase.js';
 import { clearResourceAlertState, isSmtpNotificationTarget, sendNotification } from '../services/notification.js';
 import { isDiscordBotEnabled, syncDiscordSlashCommands, validateDiscordBotTarget } from '../services/discord.js';
 import { isValidDdnsDomain, normalizeDdnsDomain, normalizeDdnsRecordType } from '../services/ipMonitor.js';
+import { normalizeRouteLabel } from '../utils/routeType.js';
 import { getNotificationMessages } from '../services/notificationMessages.js';
 import { HISTORY_PARTITION_PICK_SQL, insertServerWithPartition } from '../database/indexOptimization.js';
 import { isValidTrafficCorrection, normalizeConnectionMode, normalizePingMode, normalizeWssReportInterval, validateAgentConfigInput, validatePingNode, validateNetworkInterfaces } from '../utils/agentConfig.js';
@@ -34,8 +35,8 @@ const IMPORT_SERVER_SQL = `
     currency, expire_date,
     traffic_limit, traffic_calc_type, "interface", reset_day, collect_interval, report_interval, wss_report_interval, connection_mode, ping_mode,
     auto_update, custom_ct, custom_cu, custom_cm, custom_bd, node_1, node_2, node_3, node_4, rx_correction, tx_correction,
-    offline_notify_disabled, ip_change_notify_disabled, is_hidden, sort_order, history_partition_id, timestamp, traffic_alert_percent, ddns_enabled, ddns_domain, ddns_record_type)
-  SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, pid, ?, ?, ?, ?, ?
+    offline_notify_disabled, ip_change_notify_disabled, is_hidden, sort_order, history_partition_id, timestamp, traffic_alert_percent, ddns_enabled, ddns_domain, ddns_record_type, route_ct, route_cu, route_cm)
+  SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, pid, ?, ?, ?, ?, ?, ?, ?, ?
   FROM next
   WHERE pid IS NOT NULL
 `;
@@ -1223,7 +1224,7 @@ export async function handleAdminAPI(request, env, sys, loadFullSettings = null,
       });
     }
     else if (data.action === 'edit') {
-      const { id, name, server_group, region, tags, note, price, billing_cycle, auto_renewal, currency, expire_date, traffic_limit, traffic_calc_type, traffic_alert_percent, interface: networkInterfaceInput, reset_day, collect_interval, report_interval, wss_report_interval, connection_mode, ping_mode, auto_update, custom_ct, custom_cu, custom_cm, custom_bd, node_1, node_2, node_3, node_4, rx_correction, tx_correction, offline_notify_disabled, ip_change_notify_disabled, is_hidden, ddns_enabled, ddns_domain, ddns_record_type } = data;
+      const { id, name, server_group, region, tags, note, price, billing_cycle, auto_renewal, currency, expire_date, traffic_limit, traffic_calc_type, traffic_alert_percent, interface: networkInterfaceInput, reset_day, collect_interval, report_interval, wss_report_interval, connection_mode, ping_mode, auto_update, custom_ct, custom_cu, custom_cm, custom_bd, node_1, node_2, node_3, node_4, rx_correction, tx_correction, offline_notify_disabled, ip_change_notify_disabled, is_hidden, ddns_enabled, ddns_domain, ddns_record_type, route_ct, route_cu, route_cm } = data;
       if (!id || !isValidUUID(id)) {
         return createBadRequestResponse('invalidServerId');
       }
@@ -1287,7 +1288,7 @@ export async function handleAdminAPI(request, env, sys, loadFullSettings = null,
       try {
         await env.DB.prepare(`
           UPDATE servers
-          SET name = ?, server_group = ?, region = ?, tags = ?, note = ?, price = ?, billing_cycle = ?, auto_renewal = ?, currency = ?, expire_date = ?, traffic_limit = ?, traffic_calc_type = ?, "interface" = ?, reset_day = ?, collect_interval = ?, report_interval = ?, wss_report_interval = ?, connection_mode = ?, ping_mode = ?, auto_update = ?, custom_ct = ?, custom_cu = ?, custom_cm = ?, custom_bd = ?, node_1 = ?, node_2 = ?, node_3 = ?, node_4 = ?, rx_correction = ?, tx_correction = ?, offline_notify_disabled = ?, ip_change_notify_disabled = ?, is_hidden = ?, traffic_alert_percent = ?, ddns_enabled = ?, ddns_domain = ?, ddns_record_type = ?
+          SET name = ?, server_group = ?, region = ?, tags = ?, note = ?, price = ?, billing_cycle = ?, auto_renewal = ?, currency = ?, expire_date = ?, traffic_limit = ?, traffic_calc_type = ?, "interface" = ?, reset_day = ?, collect_interval = ?, report_interval = ?, wss_report_interval = ?, connection_mode = ?, ping_mode = ?, auto_update = ?, custom_ct = ?, custom_cu = ?, custom_cm = ?, custom_bd = ?, node_1 = ?, node_2 = ?, node_3 = ?, node_4 = ?, rx_correction = ?, tx_correction = ?, offline_notify_disabled = ?, ip_change_notify_disabled = ?, is_hidden = ?, traffic_alert_percent = ?, ddns_enabled = ?, ddns_domain = ?, ddns_record_type = ?, route_ct = ?, route_cu = ?, route_cm = ?
           WHERE id = ?
         `).bind(
           name || '',
@@ -1327,6 +1328,9 @@ export async function handleAdminAPI(request, env, sys, loadFullSettings = null,
           normalizedDdnsEnabled,
           normalizedDdnsDomain,
           normalizedDdnsRecordType,
+          normalizeRouteLabel(route_ct),
+          normalizeRouteLabel(route_cu),
+          normalizeRouteLabel(route_cm),
           id
         ).run();
       } catch (e) {
@@ -1489,7 +1493,10 @@ export async function handleAdminAPI(request, env, sys, loadFullSettings = null,
             normalizePctOrNull(server.traffic_alert_percent),
             normalizeBooleanFlag(server.ddns_enabled),
             isValidDdnsDomain(server.ddns_domain) ? normalizeDdnsDomain(server.ddns_domain) : '',
-            normalizeDdnsRecordType(server.ddns_record_type)
+            normalizeDdnsRecordType(server.ddns_record_type),
+            normalizeRouteLabel(server.route_ct),
+            normalizeRouteLabel(server.route_cu),
+            normalizeRouteLabel(server.route_cm)
           ).run();
           // 分区号被并发占用或 900 个已用满时 SELECT 不返回行，按跳过处理。
           // 只在明确的 0 行写入时跳过，缺少 meta 不能当成失败。

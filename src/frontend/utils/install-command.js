@@ -230,3 +230,13 @@ export function buildAutoDiscoveryInstallCommand({
 
   return buildInstallAsCfsmCommand(installCommand, trans.nonRootInstallRunStep, trans)
 }
+
+export function buildRouteCheckCommand({
+  host = '',
+  serverId = '',
+  secret = ''
+} = {}) {
+  const cleanHost = String(host || '').trim().replace(/\/$/, '')
+  const scriptUrl = cleanHost ? `${cleanHost}/route-check.sh` : '/route-check.sh'
+  return `curl -fsSL ${quotePosixShellArg(scriptUrl)} | bash -s -- -id=${quotePosixShellArg(serverId)} -secret=${quotePosixShellArg(secret)} -url=${quotePosixShellArg(cleanHost)}`
+}
