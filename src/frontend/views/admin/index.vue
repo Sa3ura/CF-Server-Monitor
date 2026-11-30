@@ -2043,7 +2043,9 @@ const getCustomInstallCommand = () => buildCustomInstallCommand({
 const getRouteCheckCommand = () => buildRouteCheckCommand({
   host: selectedApiBase.value,
   serverId: copyServerId.value,
-  secret: apiSecret.value
+  secret: apiSecret.value,
+  ua: installUserAgent(),
+  ghProxy: installGhProxy.value
 })
 
 const getAutoDiscoveryInstallCommand = () => buildAutoDiscoveryInstallCommand({

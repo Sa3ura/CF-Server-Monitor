@@ -4,12 +4,15 @@ set -euo pipefail
 SERVER_ID=""
 SECRET=""
 PANEL_URL=""
+USER_AGENT="cfsm"
+GH_PROXY=""
 CT_TARGET="${CT_TARGET:-202.96.209.133}"
 CU_TARGET="${CU_TARGET:-210.22.97.1}"
 CM_TARGET="${CM_TARGET:-211.136.112.200}"
 NEXTTRACE_BIN=""
 NO_INSTALL=0
 DRY_RUN=0
+TRACE_TIMEOUT="${TRACE_TIMEOUT:-20}"
 TMP_DIR=""
 TRACE_TOOL=""
 
@@ -29,6 +32,8 @@ Options:
   -id=ID             Server UUID
   -secret=SECRET     Panel API_SECRET
   -url=URL           Panel base URL (e.g. https://status.example.com)
+  -ua=USER_AGENT     Custom User-Agent for API request (default: cfsm)
+  -ghproxy=URL       GitHub mirror prefix when downloading nexttrace
   -ct=HOST_OR_IP     Custom China Telecom target (default: 202.96.209.133)
   -cu=HOST_OR_IP     Custom China Unicom target (default: 210.22.97.1)
   -cm=HOST_OR_IP     Custom China Mobile target (default: 211.136.112.200)
@@ -43,6 +48,8 @@ for arg in "$@"; do
     -id=*) SERVER_ID="${arg#*=}" ;;
     -secret=*) SECRET="${arg#*=}" ;;
     -url=*) PANEL_URL="${arg#*=}" ;;
+    -ua=*) USER_AGENT="${arg#*=}" ;;
+    -ghproxy=*) GH_PROXY="${arg#*=}" ;;
     -ct=*) CT_TARGET="${arg#*=}" ;;
     -cu=*) CU_TARGET="${arg#*=}" ;;
     -cm=*) CM_TARGET="${arg#*=}" ;;
@@ -99,6 +106,9 @@ resolve_trace_tool() {
       TMP_DIR="$(mktemp -d 2>/dev/null || mktemp -d -t cfsm-route)"
       local dl_bin="${TMP_DIR}/nexttrace"
       local dl_url="https://github.com/nxtrace/NTrace-core/releases/latest/download/nexttrace_linux_${nt_arch}"
+      if [ -n "$GH_PROXY" ]; then
+        dl_url="${GH_PROXY%/}/${dl_url}"
+      fi
       echo "[*] Downloading temporary nexttrace (${nt_arch})..." >&2
       if curl -fsSL --connect-timeout 8 --max-time 15 -o "$dl_bin" "$dl_url" >/dev/null 2>&1; then
         chmod +x "$dl_bin"
@@ -131,24 +141,32 @@ if [ -z "$TRACE_TOOL" ]; then
   exit 1
 fi
 
+run_with_timeout() {
+  if command -v timeout >/dev/null 2>&1; then
+    timeout "${TRACE_TIMEOUT}" "$@" </dev/null
+  else
+    "$@" </dev/null
+  fi
+}
+
 run_trace() {
   local target="$1"
   local out=""
   case "$TRACE_TOOL" in
     nexttrace)
-      out="$("$NEXTTRACE_BIN" -q 1 -g en "$target" 2>/dev/null || true)"
+      out="$(run_with_timeout "$NEXTTRACE_BIN" -n -m 20 -q 1 -g en "$target" 2>/dev/null || true)"
       if [ "$(printf '%s\n' "$out" | grep -Ec '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+' || true)" -lt 2 ]; then
-        out="$("$NEXTTRACE_BIN" -T -q 1 -g en "$target" 2>/dev/null || true)"
+        out="$(run_with_timeout "$NEXTTRACE_BIN" -T -n -m 20 -q 1 -g en "$target" 2>/dev/null || true)"
       fi
       ;;
     traceroute)
-      out="$(traceroute -n -q 1 -w 2 -m 20 "$target" 2>/dev/null || true)"
+      out="$(run_with_timeout traceroute -n -q 1 -w 2 -m 20 "$target" 2>/dev/null || true)"
       ;;
     mtr)
-      out="$(mtr -n -r -c 1 "$target" 2>/dev/null || true)"
+      out="$(run_with_timeout mtr -n -r -c 1 "$target" 2>/dev/null || true)"
       ;;
     tracepath)
-      out="$(tracepath -n -m 20 "$target" 2>/dev/null || true)"
+      out="$(run_with_timeout tracepath -n -m 20 "$target" 2>/dev/null || true)"
       ;;
   esac
   printf '%s' "$out"
@@ -187,15 +205,15 @@ json_escape() {
 
 echo "[*] Probing three-network return routes via ${TRACE_TOOL}..."
 CT_HOPS="$(run_trace "$CT_TARGET")"
-CU_HOPS="$(run_trace "$CU_TARGET")"
-CM_HOPS="$(run_trace "$CM_TARGET")"
-
 ROUTE_CT="$(classify_route ct "$CT_HOPS")"
-ROUTE_CU="$(classify_route cu "$CU_HOPS")"
-ROUTE_CM="$(classify_route cm "$CM_HOPS")"
-
 echo "  CT (${CT_TARGET}): ${ROUTE_CT:-unclassified}"
+
+CU_HOPS="$(run_trace "$CU_TARGET")"
+ROUTE_CU="$(classify_route cu "$CU_HOPS")"
 echo "  CU (${CU_TARGET}): ${ROUTE_CU:-unclassified}"
+
+CM_HOPS="$(run_trace "$CM_TARGET")"
+ROUTE_CM="$(classify_route cm "$CM_HOPS")"
 echo "  CM (${CM_TARGET}): ${ROUTE_CM:-unclassified}"
 
 FIELDS=()
@@ -228,5 +246,10 @@ if [ "$DRY_RUN" -eq 1 ]; then
   exit 0
 fi
 
-RESP="$(curl -fsSL -X POST "${PANEL_URL}/api/route" -H "Content-Type: application/json" -d "$PAYLOAD")"
+CURL_UA_ARGS=()
+if [ -n "$USER_AGENT" ]; then
+  CURL_UA_ARGS=(-A "$USER_AGENT")
+fi
+
+RESP="$(curl -fsSL "${CURL_UA_ARGS[@]}" -X POST "${PANEL_URL}/api/route" -H "Content-Type: application/json" -d "$PAYLOAD")"
 echo "[+] Reported three-net routes: ${RESP}"

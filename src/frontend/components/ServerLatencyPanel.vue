@@ -1,5 +1,5 @@
 <template>
-  <div v-if="showThreeNetDetails && hasThreeNetDetails" :class="['three-net-panel', { 'three-net-panel-ring': variant === 'ring' }]">
+  <div v-if="showThreeNetPanel" :class="['three-net-panel', { 'three-net-panel-ring': variant === 'ring' }]">
     <div class="three-net-columns">
       <div class="three-net-column" aria-label="Ping">
         <div class="three-net-row" v-for="row in threeNetDetails" :key="'ping-' + row.key">
@@ -41,16 +41,16 @@
       </div>
     </div>
   </div>
-  <div v-else-if="showPingFallback && hasPingData" :class="variant === 'ring' ? 'server-card-ping-row' : 'ping-panel'">
+  <div v-else-if="showPingPanel" :class="variant === 'ring' ? 'server-card-ping-row' : 'ping-panel'">
     <template v-if="variant === 'ring'">
-      <span class="server-card-ping-chip" v-for="p in pingList.filter(x => x.value !== 0).slice(0, 4)" :key="p.label">
+      <span class="server-card-ping-chip" v-for="p in visiblePingList" :key="p.label">
         <span class="server-card-ping-label">{{ p.label }}</span>
         <span v-if="p.routeType" :class="['route-badge', 'route-badge-compact', 'route-tier-' + p.routeTier]">{{ p.routeType }}</span>
         <span class="server-card-ping-val" :style="{ color: getPingColor(p.value) }">{{ isPingValid(p.value) ? p.value + 'ms' : timeoutText }}</span>
       </span>
     </template>
     <template v-else>
-      <div class="ping-item" v-for="p in pingList.filter(x => x.value !== 0).slice(0, 4)" :key="p.label">
+      <div class="ping-item" v-for="p in visiblePingList" :key="p.label">
         <span class="ping-label">
           {{ p.label }}
           <span v-if="p.routeType" :class="['route-badge', 'route-badge-compact', 'route-tier-' + p.routeTier]">{{ p.routeType }}</span>
@@ -59,7 +59,7 @@
       </div>
     </template>
   </div>
-  <div v-else-if="hasRouteData" :class="['route-badge-strip', { 'route-badge-strip-ring': variant === 'ring' }]">
+  <div v-if="showFallbackRouteStrip" :class="['route-badge-strip', { 'route-badge-strip-ring': variant === 'ring' }]">
     <span v-for="item in routeList" :key="item.key" class="route-strip-item">
       <span class="route-strip-carrier">{{ item.label }}</span>
       <span :class="['route-badge', 'route-tier-' + item.tier]">{{ item.value }}</span>
@@ -68,7 +68,9 @@
 </template>
 
 <script setup>
-defineProps({
+import { computed } from 'vue'
+
+const props = defineProps({
   variant: {
     type: String,
     default: 'bar',
@@ -130,5 +132,30 @@ defineProps({
     type: Function,
     required: true
   }
+})
+
+const visiblePingList = computed(() => props.pingList
+  .filter(x => x.value !== 0 && x.value !== '0' && x.value !== undefined && x.value !== '')
+  .slice(0, 4)
+)
+
+const showThreeNetPanel = computed(() => props.showThreeNetDetails && props.hasThreeNetDetails)
+
+const showPingPanel = computed(() => (
+  !showThreeNetPanel.value &&
+  props.showPingFallback &&
+  props.hasPingData &&
+  visiblePingList.value.length > 0
+))
+
+const showFallbackRouteStrip = computed(() => {
+  if (!props.hasRouteData) return false
+  if (showThreeNetPanel.value) {
+    return !props.threeNetDetails.some(row => Boolean(row.routeType))
+  }
+  if (showPingPanel.value) {
+    return !visiblePingList.value.some(item => Boolean(item.routeType))
+  }
+  return true
 })
 </script>

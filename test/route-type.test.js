@@ -289,7 +289,19 @@ test('buildRouteCheckCommand formats quoted shell probe command and Discord Embe
   });
   assert.equal(
     cmd,
-    "curl -fsSL 'https://panel.example.com/route-check.sh' | bash -s -- -id='550e8400-e29b-41d4-a716-446655440303' -secret='sec'\"'\"'ret' -url='https://panel.example.com'"
+    "curl -fsSL -A 'cfsm' 'https://panel.example.com/route-check.sh' | bash -s -- -id='550e8400-e29b-41d4-a716-446655440303' -secret='sec'\"'\"'ret' -url='https://panel.example.com'"
+  );
+
+  const customCmd = buildRouteCheckCommand({
+    host: 'https://panel.example.com/',
+    serverId: '550e8400-e29b-41d4-a716-446655440303',
+    secret: 'sec123',
+    ua: 'my-waf-ua',
+    ghProxy: 'https://ghfast.top/'
+  });
+  assert.equal(
+    customCmd,
+    "curl -fsSL -A 'my-waf-ua' 'https://panel.example.com/route-check.sh' | bash -s -- -id='550e8400-e29b-41d4-a716-446655440303' -secret='sec123' -url='https://panel.example.com' -ua='my-waf-ua' -ghproxy='https://ghfast.top/'"
   );
 
   const now = 1764000000000;

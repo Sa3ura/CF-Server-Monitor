@@ -234,9 +234,24 @@ export function buildAutoDiscoveryInstallCommand({
 export function buildRouteCheckCommand({
   host = '',
   serverId = '',
-  secret = ''
+  secret = '',
+  ua = '',
+  ghProxy = ''
 } = {}) {
   const cleanHost = String(host || '').trim().replace(/\/$/, '')
+  const effectiveUa = String(ua || '').trim() || 'cfsm'
+  const proxy = String(ghProxy || '').trim()
   const scriptUrl = cleanHost ? `${cleanHost}/route-check.sh` : '/route-check.sh'
-  return `curl -fsSL ${quotePosixShellArg(scriptUrl)} | bash -s -- -id=${quotePosixShellArg(serverId)} -secret=${quotePosixShellArg(secret)} -url=${quotePosixShellArg(cleanHost)}`
+  const params = [
+    `-id=${quotePosixShellArg(serverId)}`,
+    `-secret=${quotePosixShellArg(secret)}`,
+    `-url=${quotePosixShellArg(cleanHost)}`
+  ]
+  if (effectiveUa !== 'cfsm') {
+    params.push(`-ua=${quotePosixShellArg(effectiveUa)}`)
+  }
+  if (proxy) {
+    params.push(`-ghproxy=${quotePosixShellArg(proxy)}`)
+  }
+  return `curl -fsSL -A ${quotePosixShellArg(effectiveUa)} ${quotePosixShellArg(scriptUrl)} | bash -s -- ${params.join(' ')}`
 }

@@ -483,7 +483,9 @@ export function useServerCardData(props) {
     }
   }))
 
-  const hasPingData = computed(() => pingList.value.length > 0)
+  const hasPingData = computed(() => pingList.value.some(ping => (
+    ping.value !== 0 && ping.value !== '0' && ping.value !== undefined && ping.value !== ''
+  )))
 
   return {
     trans,
