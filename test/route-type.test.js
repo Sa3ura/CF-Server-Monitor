@@ -141,17 +141,25 @@ test('routeType helpers normalize, classify tiers, extract summaries, and detect
 
   // CT hop detection
   assert.equal(detectRouteTypeFromHops('ct', '4 59.43.138.1 AS4809 China Telecom'), 'CN2 GIA');
+  assert.equal(detectRouteTypeFromHops('ct', '8 59.43.159.97 * [CN2-BackBone] Shanghai\n9 61.152.24.202 AS4812 [CHINANET-SH]'), 'CN2 GIA');
+  assert.equal(detectRouteTypeFromHops('ct', '7 162.219.85.145 AS10099 [CUG-BACKBONE]\n10 218.105.2.150 AS9929 [CNC-BACKBONE]\n11 202.97.16.65 AS4134 [CHINANET-BB]\n14 61.172.92.30 AS4812'), '9929');
   assert.equal(detectRouteTypeFromHops('ct', '3 202.97.50.1 AS4134\n4 59.43.138.1 AS4809'), 'CN2 GT');
   assert.equal(detectRouteTypeFromHops('ct', '3 202.97.50.1 AS4134'), '163');
+  assert.equal(detectRouteTypeFromHops('ct', '9 61.152.24.202 AS4812 [CHINANET-SH]'), '163');
   assert.equal(detectRouteTypeFromHops('ct', '4 203.1.1.1 AS23764 CTGNet'), 'CTGNet');
+  assert.equal(detectRouteTypeFromHops('ct', '4 223.120.2.1 AS58453 CMI'), 'CMI');
+  assert.equal(detectRouteTypeFromHops('ct', '4 219.158.3.1 AS4837 China Unicom'), '4837');
 
   // CU hop detection
   assert.equal(detectRouteTypeFromHops('cu', '4 218.105.2.1 AS9929 China Unicom'), '9929');
+  assert.equal(detectRouteTypeFromHops('cu', '4 59.43.159.97 * [CN2-BackBone]'), 'CN2 GIA');
   assert.equal(detectRouteTypeFromHops('cu', '4 219.158.3.1 AS4837 China Unicom'), '4837');
   assert.equal(detectRouteTypeFromHops('cu', '4 103.1.1.1 AS10099 CUII'), 'CUG');
 
   // CM hop detection
   assert.equal(detectRouteTypeFromHops('cm', '4 221.183.55.10 AS58807 China Mobile'), 'CMIN2');
+  assert.equal(detectRouteTypeFromHops('cm', '4 59.43.159.97 * [CN2-BackBone]\n9 221.176.22.1 AS9808'), 'CN2 GIA');
+  assert.equal(detectRouteTypeFromHops('cm', '4 219.158.3.1 AS4837 China Unicom'), '4837');
   assert.equal(detectRouteTypeFromHops('cm', '4 223.120.2.1 AS58453 CMI'), 'CMI');
 });
 
