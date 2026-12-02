@@ -664,7 +664,10 @@ const router = useRouter()
 const appConfig = inject('appConfig', {})
 let startupConfigConsumed = false
 const AGENT_RELEASE_URL = 'https://api.github.com/repos/huilang-me/cfsm-agent/releases/latest'
-const AGENT_RELEASE_FAILURE_TTL = 30 * 1000
+// 浏览器直连 GitHub API 受匿名限流（每 IP 每小时 60 次），结果存 localStorage，避免每次刷新后台都请求
+const AGENT_RELEASE_STORAGE_KEY = 'cfsm_latest_agent_release'
+const AGENT_RELEASE_SUCCESS_TTL = 60 * 60 * 1000
+const AGENT_RELEASE_FAILURE_TTL = 10 * 60 * 1000
 
 let cachedAgentReleaseVersion = ''
 let cachedAgentReleaseFailureAt = 0
@@ -672,10 +675,35 @@ let agentReleasePromise = null
 
 const normalizeVersion = (version) => String(version || '').trim()
 
+const readStoredAgentRelease = () => {
+  try {
+    const stored = JSON.parse(localStorage.getItem(AGENT_RELEASE_STORAGE_KEY) || 'null')
+    if (!stored || typeof stored.at !== 'number') return null
+    const age = Date.now() - stored.at
+    const version = normalizeVersion(stored.version)
+    if (version && age < AGENT_RELEASE_SUCCESS_TTL) return { version }
+    if (!version && age < AGENT_RELEASE_FAILURE_TTL) return { version: '' }
+  } catch (_) {}
+  return null
+}
+
+const writeStoredAgentRelease = (version) => {
+  try {
+    localStorage.setItem(AGENT_RELEASE_STORAGE_KEY, JSON.stringify({ version, at: Date.now() }))
+  } catch (_) {}
+}
+
 const fetchLatestAgentReleaseVersion = async () => {
   if (cachedAgentReleaseVersion) return cachedAgentReleaseVersion
   if (cachedAgentReleaseFailureAt && Date.now() - cachedAgentReleaseFailureAt < AGENT_RELEASE_FAILURE_TTL) return ''
   if (agentReleasePromise) return agentReleasePromise
+
+  const stored = readStoredAgentRelease()
+  if (stored) {
+    if (stored.version) cachedAgentReleaseVersion = stored.version
+    else cachedAgentReleaseFailureAt = Date.now()
+    return stored.version
+  }
 
   agentReleasePromise = fetch(AGENT_RELEASE_URL, {
     headers: { Accept: 'application/vnd.github+json' }
@@ -689,9 +717,11 @@ const fetchLatestAgentReleaseVersion = async () => {
     } else {
       cachedAgentReleaseFailureAt = Date.now()
     }
+    writeStoredAgentRelease(version)
     return version
   }).catch((e) => {
     cachedAgentReleaseFailureAt = Date.now()
+    writeStoredAgentRelease('')
     console.error('[ERROR] Load latest agent release failed:', e)
     return ''
   }).finally(() => {
