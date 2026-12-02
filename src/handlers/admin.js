@@ -18,6 +18,8 @@ import { scheduleAgentConfigChanged, scheduleAgentReportModeChanged } from '../u
 import { detectBillingCycle, detectCurrencySymbol, normalizeBillingCycle, normalizeCurrency, normalizePrice, renewExpireDateIfNeeded } from '../utils/serverBilling.js';
 import { THEME_PREVIEW_AUTH_TTL_SECONDS } from '../utils/config.js';
 import { handlePasskeyAction } from './passkey.js';
+import { handleRouteGoPollAction, handleRouteGoStartAction } from './routeGo.js';
+import { normalizeGlobalpingToken } from '../services/globalping.js';
 
 const PING_NODE_FIELDS = ['custom_ct', 'custom_cu', 'custom_cm', 'custom_bd', 'node_1', 'node_2', 'node_3', 'node_4'];
 const THEME_PREVIEW_AUTH_COOKIE = 'cfsm_theme_preview_auth';
@@ -35,8 +37,8 @@ const IMPORT_SERVER_SQL = `
     currency, expire_date,
     traffic_limit, traffic_calc_type, "interface", reset_day, collect_interval, report_interval, wss_report_interval, connection_mode, ping_mode,
     auto_update, custom_ct, custom_cu, custom_cm, custom_bd, node_1, node_2, node_3, node_4, rx_correction, tx_correction,
-    offline_notify_disabled, ip_change_notify_disabled, is_hidden, sort_order, history_partition_id, timestamp, traffic_alert_percent, ddns_enabled, ddns_domain, ddns_record_type, route_ct, route_cu, route_cm)
-  SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, pid, ?, ?, ?, ?, ?, ?, ?, ?
+    offline_notify_disabled, ip_change_notify_disabled, is_hidden, sort_order, history_partition_id, timestamp, traffic_alert_percent, ddns_enabled, ddns_domain, ddns_record_type, route_ct, route_cu, route_cm, route_go_ct, route_go_cu, route_go_cm, route_go_meta)
+  SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, pid, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
   FROM next
   WHERE pid IS NOT NULL
 `;
@@ -138,6 +140,18 @@ function normalizePingNodeFields(source, fields = PING_NODE_FIELDS) {
     values[field] = source[field] === 0 || source[field] === '0' ? '0' : result.value;
   }
   return { valid: true, values };
+}
+
+// 去程探针元数据只是展示用的 JSON，导入时校验格式并限制长度，异常值直接丢弃。
+function normalizeImportedRouteGoMeta(value) {
+  const text = String(value ?? '').trim();
+  if (!text || text.length > 2048) return '';
+  try {
+    const parsed = JSON.parse(text);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? JSON.stringify(parsed) : '';
+  } catch {
+    return '';
+  }
 }
 
 function normalizeImportedPingNodeValue(value) {
@@ -823,7 +837,9 @@ const AUTHENTICATED_ADMIN_ACTION_HANDLERS = {
   list: handleListAction,
   d1_usage: handleD1UsageAction,
   send_test_notification: handleSendTestNotificationAction,
-  sync_discord_commands: handleSyncDiscordCommandsAction
+  sync_discord_commands: handleSyncDiscordCommandsAction,
+  route_go_start: handleRouteGoStartAction,
+  route_go_poll: handleRouteGoPollAction
 };
 
 // 导出时只取与部署无关的站点/外观字段，避免把凭据和环境绑定配置写进备份文件。
@@ -1119,6 +1135,8 @@ export async function handleAdminAPI(request, env, sys, loadFullSettings = null,
             siteOptions[field] = normalizedUserAgent;
           } else if (field === 'app_password') {
             siteOptions[field] = normalizedAppPassword;
+          } else if (field === 'globalping_token') {
+            siteOptions[field] = normalizeGlobalpingToken(settings[field]);
           } else {
             siteOptions[field] = settings[field];
           }
@@ -1224,7 +1242,7 @@ export async function handleAdminAPI(request, env, sys, loadFullSettings = null,
       });
     }
     else if (data.action === 'edit') {
-      const { id, name, server_group, region, tags, note, price, billing_cycle, auto_renewal, currency, expire_date, traffic_limit, traffic_calc_type, traffic_alert_percent, interface: networkInterfaceInput, reset_day, collect_interval, report_interval, wss_report_interval, connection_mode, ping_mode, auto_update, custom_ct, custom_cu, custom_cm, custom_bd, node_1, node_2, node_3, node_4, rx_correction, tx_correction, offline_notify_disabled, ip_change_notify_disabled, is_hidden, ddns_enabled, ddns_domain, ddns_record_type, route_ct, route_cu, route_cm } = data;
+      const { id, name, server_group, region, tags, note, price, billing_cycle, auto_renewal, currency, expire_date, traffic_limit, traffic_calc_type, traffic_alert_percent, interface: networkInterfaceInput, reset_day, collect_interval, report_interval, wss_report_interval, connection_mode, ping_mode, auto_update, custom_ct, custom_cu, custom_cm, custom_bd, node_1, node_2, node_3, node_4, rx_correction, tx_correction, offline_notify_disabled, ip_change_notify_disabled, is_hidden, ddns_enabled, ddns_domain, ddns_record_type, route_ct, route_cu, route_cm, route_go_ct, route_go_cu, route_go_cm } = data;
       if (!id || !isValidUUID(id)) {
         return createBadRequestResponse('invalidServerId');
       }
@@ -1288,7 +1306,7 @@ export async function handleAdminAPI(request, env, sys, loadFullSettings = null,
       try {
         await env.DB.prepare(`
           UPDATE servers
-          SET name = ?, server_group = ?, region = ?, tags = ?, note = ?, price = ?, billing_cycle = ?, auto_renewal = ?, currency = ?, expire_date = ?, traffic_limit = ?, traffic_calc_type = ?, "interface" = ?, reset_day = ?, collect_interval = ?, report_interval = ?, wss_report_interval = ?, connection_mode = ?, ping_mode = ?, auto_update = ?, custom_ct = ?, custom_cu = ?, custom_cm = ?, custom_bd = ?, node_1 = ?, node_2 = ?, node_3 = ?, node_4 = ?, rx_correction = ?, tx_correction = ?, offline_notify_disabled = ?, ip_change_notify_disabled = ?, is_hidden = ?, traffic_alert_percent = ?, ddns_enabled = ?, ddns_domain = ?, ddns_record_type = ?, route_ct = ?, route_cu = ?, route_cm = ?
+          SET name = ?, server_group = ?, region = ?, tags = ?, note = ?, price = ?, billing_cycle = ?, auto_renewal = ?, currency = ?, expire_date = ?, traffic_limit = ?, traffic_calc_type = ?, "interface" = ?, reset_day = ?, collect_interval = ?, report_interval = ?, wss_report_interval = ?, connection_mode = ?, ping_mode = ?, auto_update = ?, custom_ct = ?, custom_cu = ?, custom_cm = ?, custom_bd = ?, node_1 = ?, node_2 = ?, node_3 = ?, node_4 = ?, rx_correction = ?, tx_correction = ?, offline_notify_disabled = ?, ip_change_notify_disabled = ?, is_hidden = ?, traffic_alert_percent = ?, ddns_enabled = ?, ddns_domain = ?, ddns_record_type = ?, route_ct = ?, route_cu = ?, route_cm = ?, route_go_ct = COALESCE(?, route_go_ct), route_go_cu = COALESCE(?, route_go_cu), route_go_cm = COALESCE(?, route_go_cm)
           WHERE id = ?
         `).bind(
           name || '',
@@ -1331,6 +1349,10 @@ export async function handleAdminAPI(request, env, sys, loadFullSettings = null,
           normalizeRouteLabel(route_ct),
           normalizeRouteLabel(route_cu),
           normalizeRouteLabel(route_cm),
+          // 去程字段缺省时保留原值：旧版前端（如未重新构建的 GitHub Pages）编辑节点时不会带这些字段
+          route_go_ct === undefined ? null : normalizeRouteLabel(route_go_ct),
+          route_go_cu === undefined ? null : normalizeRouteLabel(route_go_cu),
+          route_go_cm === undefined ? null : normalizeRouteLabel(route_go_cm),
           id
         ).run();
       } catch (e) {
@@ -1496,7 +1518,11 @@ export async function handleAdminAPI(request, env, sys, loadFullSettings = null,
             normalizeDdnsRecordType(server.ddns_record_type),
             normalizeRouteLabel(server.route_ct),
             normalizeRouteLabel(server.route_cu),
-            normalizeRouteLabel(server.route_cm)
+            normalizeRouteLabel(server.route_cm),
+            normalizeRouteLabel(server.route_go_ct),
+            normalizeRouteLabel(server.route_go_cu),
+            normalizeRouteLabel(server.route_go_cm),
+            normalizeImportedRouteGoMeta(server.route_go_meta)
           ).run();
           // 分区号被并发占用或 900 个已用满时 SELECT 不返回行，按跳过处理。
           // 只在明确的 0 行写入时跳过，缺少 meta 不能当成失败。

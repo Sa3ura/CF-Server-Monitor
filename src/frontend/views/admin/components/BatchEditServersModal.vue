@@ -152,6 +152,15 @@
               <option v-for="preset in ROUTE_PRESETS.cm" :key="preset" :value="preset" />
             </datalist>
           </BatchEditField>
+          <BatchEditField
+            v-for="key in ['ct', 'cu', 'cm']"
+            :key="`route_go_${key}`"
+            :enabled="enabled[`route_go_${key}`]"
+            :label="trans[{ ct: 'routeGoCt', cu: 'routeGoCu', cm: 'routeGoCm' }[key]] || `${key.toUpperCase()} Outbound`"
+            @toggle="toggleField(`route_go_${key}`, $event)"
+          >
+            <input type="text" v-model.trim="form[`route_go_${key}`]" class="form-input" :disabled="!enabled[`route_go_${key}`]" :list="`batch_route_${key}_presets`" maxlength="32" :placeholder="trans.routePlaceholder || 'CN2 GIA / 9929 / CMIN2'">
+          </BatchEditField>
         </div>
 
         <div class="batch-edit-section">

@@ -276,6 +276,35 @@
         </div>
       </div>
       <div class="form-row mobile-two-row">
+        <div v-for="key in ROUTE_GO_KEYS" :key="`route_go_${key}`" class="form-group flex-1">
+          <label class="form-label">
+            {{ trans[ROUTE_GO_LABEL_KEYS[key]] || `${key.toUpperCase()} Outbound` }}
+            <HelpTooltip v-if="routeGoProbeText(key)" :text="routeGoProbeText(key)" />
+          </label>
+          <input
+            type="text"
+            :name="`edit_route_go_${key}`"
+            autocomplete="off"
+            :list="`route_${key}_presets`"
+            maxlength="32"
+            v-model.trim="editForm[`route_go_${key}`]"
+            class="form-input"
+            :placeholder="trans.routePlaceholder || 'CN2 GIA / 9929 / CMIN2'"
+          >
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group flex-1">
+          <div class="route-go-detect" style="display: flex; align-items: center; gap: 8px;">
+            <button type="button" class="btn" :disabled="routeGoDetecting || !editForm.id" @click="$emit('detect-route-go')">
+              {{ routeGoDetecting ? '⏳' : '🛰' }} {{ routeGoDetecting ? (trans.routeGoDetecting || 'Detecting...') : (trans.routeGoDetect || 'Detect outbound routes') }}
+            </button>
+            <HelpTooltip :text="trans.routeGoDetectTip" />
+          </div>
+          <p v-if="routeGoStatus" :class="['text-sm', 'mt-1', routeGoStatusError ? 'text-red' : 'text-secondary']">{{ routeGoStatus }}</p>
+        </div>
+      </div>
+      <div class="form-row mobile-two-row">
         <div class="form-group flex-1">
           <label class="form-label">&nbsp;</label>
           <div class="checkbox-item no-margin">
@@ -363,7 +392,7 @@
 import { computed, watch } from 'vue'
 import HelpTooltip from '../../../components/HelpTooltip.vue'
 import { PING_NODE_FIELDS, validatePingNode } from '../../../utils/pingNode.js'
-import { ROUTE_PRESETS } from '../../../../utils/routeType.js'
+import { formatRouteGoProbe, getRouteGoProbe, ROUTE_PRESETS } from '../../../../utils/routeType.js'
 import { currentLang } from '../../../utils/i18n.js'
 import { BILLING_CYCLES, CURRENCY_OPTIONS, getLocalizedOptionField, normalizePrice, renewExpireDateIfNeeded } from '../../../utils/server.js'
 
@@ -373,8 +402,20 @@ const props = defineProps({
   trans: { type: Object, required: true },
   show: { type: Boolean, default: false },
   currentServerName: { type: String, default: '' },
-  settings: { type: Object, required: true }
+  settings: { type: Object, required: true },
+  routeGoDetecting: { type: Boolean, default: false },
+  routeGoStatus: { type: String, default: '' },
+  routeGoStatusError: { type: Boolean, default: false }
 })
+
+const ROUTE_GO_KEYS = ['ct', 'cu', 'cm']
+const ROUTE_GO_LABEL_KEYS = { ct: 'routeGoCt', cu: 'routeGoCu', cm: 'routeGoCm' }
+
+// 自动检测得到的去程会记录 Globalping 探针位置，手动改过后不再显示
+const routeGoProbeText = (key) => {
+  const probe = formatRouteGoProbe(getRouteGoProbe(editForm.value, key))
+  return probe ? `${props.trans.routeGoProbe || 'Probe'}: ${probe}` : ''
+}
 
 const pingNodeErrorMessage = computed(() => (
   props.trans.invalidPingNodeFormat || 'Use domain, IPv4, or host:port. Port must be 1-65535.'
@@ -465,7 +506,7 @@ watch(
   { immediate: true }
 )
 
-const emit = defineEmits(['save', 'close', 'toggle-auto-update'])
+const emit = defineEmits(['save', 'close', 'toggle-auto-update', 'detect-route-go'])
 
 const handleAutoUpdateChange = (event) => {
   const nextValue = event.target.checked

@@ -99,9 +99,11 @@ function makeRouteMockDb({
             const id = this.args[this.args.length - 1];
             const target = servers.find(s => s.id === id);
             if (target) {
-              target.route_ct = this.args[this.args.length - 4];
-              target.route_cu = this.args[this.args.length - 3];
-              target.route_cm = this.args[this.args.length - 2];
+              const setPart = sql.replace(/\s+/g, ' ').match(/SET (.+?) WHERE id = \?/)[1];
+              const fields = setPart.split(',').map(part => part.split('=')[0].trim().replace(/"/g, ''));
+              fields.forEach((field, idx) => {
+                if (field.startsWith('route_')) target[field] = this.args[idx];
+              });
             }
             return { success: true, meta: { changes: target ? 1 : 0 } };
           }
@@ -130,9 +132,9 @@ test('routeType helpers normalize, classify tiers, extract summaries, and detect
   const sampleServer = { route_ct: 'CN2 GIA', route_cu: '9929', route_cm: '  CMIN2  ' };
   const routes = extractServerRoutes(sampleServer, { ct: '电信', cu: '联通', cm: '移动' });
   assert.deepEqual(routes, [
-    { key: 'ct', field: 'route_ct', label: '电信', value: 'CN2 GIA', tier: 'premium' },
-    { key: 'cu', field: 'route_cu', label: '联通', value: '9929', tier: 'premium' },
-    { key: 'cm', field: 'route_cm', label: '移动', value: 'CMIN2', tier: 'premium' }
+    { key: 'ct', field: 'route_ct', label: '电信', value: 'CN2 GIA', go: '', back: 'CN2 GIA', tier: 'premium', title: '' },
+    { key: 'cu', field: 'route_cu', label: '联通', value: '9929', go: '', back: '9929', tier: 'premium', title: '' },
+    { key: 'cm', field: 'route_cm', label: '移动', value: 'CMIN2', go: '', back: 'CMIN2', tier: 'premium', title: '' }
   ]);
   assert.equal(
     formatRouteSummary(sampleServer, { ct: 'CT', cu: 'CU', cm: 'CM' }, { codeStyle: true }),
@@ -262,6 +264,9 @@ test('admin edit, export_servers, and public /api/server preserve three-network 
   }), env, sys);
   assert.equal(editRes.status, 200);
   assert.equal(db.editUpdates.length, 1);
+  // 请求未带去程字段（旧版前端）时以 NULL 绑定，SQL 用 COALESCE 保留原值
+  assert.match(db.editUpdates[0].sql, /route_go_ct = COALESCE\(\?, route_go_ct\)/);
+  assert.deepEqual(db.editUpdates[0].args.slice(-4, -1), [null, null, null]);
   assert.equal(serverRow.route_ct, 'CN2 GT');
   assert.equal(serverRow.route_cu, '4837');
   assert.equal(serverRow.route_cm, 'CMI');

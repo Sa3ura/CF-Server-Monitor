@@ -55,6 +55,7 @@
   - [3.12](#312-action-send_test_notification---发送测试通知) [`action: send_test_notification`](#312-action-send_test_notification---发送测试通知) [- 发送测试通知](#312-action-send_test_notification---发送测试通知)
   - [3.13](#313-action-export_servers---导出服务器) [`action: export_servers`](#313-action-export_servers---导出服务器) [- 导出服务器](#313-action-export_servers---导出服务器)
   - [3.14](#314-action-import_servers---导入服务器) [`action: import_servers`](#314-action-import_servers---导入服务器) [- 导入服务器](#314-action-import_servers---导入服务器)
+  - [3.15](#315-action-route_go_start--route_go_poll---去程检测globalping) [`action: route_go_start` / `route_go_poll`](#315-action-route_go_start--route_go_poll---去程检测globalping) [- 去程检测（Globalping）](#315-action-route_go_start--route_go_poll---去程检测globalping)
 - [4. 系统维护端点](#4-系统维护端点)
   - [4.1](#41-post-updatedatabase---数据库迁移) [`POST /updateDatabase`](#41-post-updatedatabase---数据库迁移) [- 数据库迁移](#41-post-updatedatabase---数据库迁移)
   - [4.2](#42-post-clearhistory---清空历史数据) [`POST /clearHistory`](#42-post-clearhistory---清空历史数据) [- 清空历史数据](#42-post-clearhistory---清空历史数据)
@@ -1597,7 +1598,13 @@ Header：`X-Turnstile-Token: <token>`（当 `site_options.turnstile_enabled` 或
   "rx_correction": null,              // null/空或 0 ~ 1000000
   "tx_correction": null,
   "offline_notify_disabled": "0",
-  "is_hidden": "0"
+  "is_hidden": "0",
+  "route_ct": "CN2 GIA",            // 三网回程线路，最多 32 字符
+  "route_cu": "9929",
+  "route_cm": "CMIN2",
+  "route_go_ct": "163",              // 三网去程线路；省略时保留原值（其余字段仍按整行覆盖）
+  "route_go_cu": "4837",
+  "route_go_cm": "CMI"
 }
 ```
 
@@ -1802,6 +1809,66 @@ UUID 缺失或格式非法时返回 `400 { "error": "invalidServerId", "code": 4
 
 ***
 
+### 3.15 `action: route_go_start` / `route_go_poll` - 去程检测（Globalping）
+
+去程指「国内 → 节点」方向，节点自身无法测量。后端借助 [Globalping](https://globalping.io) 位于国内电信 / 联通 / 移动家宽（`eyeball-network`）的公共探针，对节点最近上报的公网 IP（`last_ipv4`，没有时用 `last_ipv6`）各跑一次 MTR，再按各家国际出口骨干判断线路。检测分两步，由调用方轮询，避免单个 Worker 请求长时间等待。
+
+需要登录。设置中的 `globalping_token`（选填）会以 `Authorization: Bearer` 转发给 Globalping；不填时按 Worker 出口 IP 匿名限流（每小时 250 次，且与其他 Cloudflare 用户共享）。
+
+**发起 Request**
+
+```jsonc
+{
+  "action": "route_go_start",
+  "id": "<server UUID>",
+  "carriers": ["ct", "cu", "cm"], // 可选，默认三网
+  "protocol": "icmp"              // icmp | tcp（TCP 固定 443 端口），默认 icmp
+}
+```
+
+**发起 Response 200**
+
+```json
+{
+  "success": true,
+  "protocol": "icmp",
+  "measurements": { "ct": "<id>", "cu": "<id>" },
+  "errors": { "cm": "globalpingNoProbes" }
+}
+```
+
+部分运营商发起失败时写入 `errors`，其余照常返回；全部失败时返回首个错误：`400 routeGoNoTarget`（节点未上报公网 IP）、`429 globalpingRateLimited`、`400 globalpingNoProbes` / `globalpingTokenInvalid` / `globalpingRequestFailed: ...`。
+
+**轮询 Request**（建议间隔 ≥ 2 秒）
+
+```jsonc
+{ "action": "route_go_poll", "id": "<server UUID>", "measurements": { "ct": "<id>", "cu": "<id>" }, "protocol": "icmp" }
+```
+
+**轮询 Response 200**
+
+- 仍在测量：`{ "success": true, "done": false }`
+- 全部完成：
+
+```json
+{
+  "success": true,
+  "done": true,
+  "results": {
+    "ct": { "status": "finished", "route": "163", "probe": { "city": "Xi'an", "country": "CN", "asn": 4134, "network": "Chinanet Backbone" } },
+    "cu": { "status": "finished", "route": "", "probe": { "city": "Wuxi", "country": "CN", "asn": 4837, "network": "CHINA UNICOM China169 Backbone" } }
+  },
+  "routes": { "route_go_ct": "163", "route_go_cu": "4837", "route_go_cm": "" },
+  "route_go_meta": "{\"ct\":{\"route\":\"163\",\"city\":\"Xi'an\",...}}"
+}
+```
+
+完成后，识别成功的运营商会写入 `servers.route_go_ct/cu/cm`，并在 `route_go_meta` 记录所用探针；`route` 为空（未识别）或 `status: "failed"` 的运营商保留原值。`routes` 是写入后的最新去程。管理端在 ICMP 未识别时会对这些运营商再用 `protocol: "tcp"` 重测一次。
+
+识别规则只看国际出口骨干：电信 `59.43.*`/AS4809 → CN2（同时经过 `202.97.*` 为 `CN2 GT`，否则 `CN2 GIA`），AS23764 → `CTGNet`，仅 `202.97.*` → `163`；联通 AS9929/`218.105.*`/`210.51.*` → `9929`，AS10099 → `CUG`，`219.158.*` → `4837`；移动 AS58807 → `CMIN2`，AS58453/`223.118-120.*` → `CMI`。
+
+***
+
 ## 4. 系统维护端点
 
 > 以下端点需 JWT 鉴权（`Authorization: Bearer <token>`），不参与 Turnstile。
@@ -1927,6 +1994,9 @@ UUID 缺失或格式非法时返回 `400 { "error": "invalidServerId", "code": 4
 | `udp_conn`                                    | number             | UDP 套接字数                  |
 | `ping_ct` / `ping_cu` / `ping_cm` / `ping_bd` / `ping_node_1` 至 `ping_node_4` | number\|null\|false | 各运营商及自定义节点延时 (ms)；`false` 表示未配置/未上报/未取样（不显示），`null` 表示该轮超时/未取到有效 RTT（显示 Timeout） |
 | `loss_ct` / `loss_cu` / `loss_cm` / `loss_bd` / `loss_node_1` 至 `loss_node_4` | number\|null\|false | 各运营商及自定义节点丢包率 (%)；`false` 表示未配置/未上报/未取样（不显示），`null` 表示没有丢包样本，`0`–`100` 是有效值，`100` 配合对应 `ping_*` 的 `null` 表示全超时 |
+| `route_ct` / `route_cu` / `route_cm`          | string             | 三网**回程**线路（节点 → 国内），如 `CN2 GIA`、`9929`、`CMIN2`；由 `route-check.sh` 上报或后台手动填写，空字符串表示未设置 |
+| `route_go_ct` / `route_go_cu` / `route_go_cm` | string             | 三网**去程**线路（国内 → 节点）；由后台 Globalping 去程检测写入或手动填写，空字符串表示未设置 |
+| `route_go_meta`                               | string             | 去程检测元数据 JSON 字符串，形如 `{"ct":{"route":"163","city":"Xi'an","country":"CN","asn":4134,"network":"...","protocol":"icmp","at":1764000000000}}`；仅当 `route` 与当前 `route_go_*` 一致时代表该值来自该探针 |
 | `ping` / `loss`                               | array              | 仅 `/api/servers` 的 `servers[]` 列表项返回，`/api/server` 详情接口不返回；后台开启三网详情时，从 D1 最近 2 小时历史按时间范围抽样最多 20 个真实样本点，当前 Worker isolate 内缓存约 5 分钟；关闭三网详情时为空数组且不触发这部分 D1 查询。点格式为 `{ ts, ct, cu, cm, bd }`，`ct/cu/cm/bd` 分别对应电信、联通、移动、BGP。`ts` 为真实上报时间，不强制等差对齐，也不会用最近点补齐缺口 |
 | `ram_total` / `ram_used`                      | number             | MB                        |
 | `swap_total` / `swap_used`                    | number             | MB                        |

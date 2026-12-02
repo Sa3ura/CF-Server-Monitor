@@ -120,7 +120,11 @@ export async function initDatabase(db) {
           ddns_record_type TEXT DEFAULT 'AUTO',
           route_ct TEXT DEFAULT '',
           route_cu TEXT DEFAULT '',
-          route_cm TEXT DEFAULT ''
+          route_cm TEXT DEFAULT '',
+          route_go_ct TEXT DEFAULT '',
+          route_go_cu TEXT DEFAULT '',
+          route_go_cm TEXT DEFAULT '',
+          route_go_meta TEXT DEFAULT ''
         )
       `).run();
     } else {

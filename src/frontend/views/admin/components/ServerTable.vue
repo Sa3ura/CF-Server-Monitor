@@ -32,6 +32,9 @@
     <div class="batch-actions">
       <button @click="$emit('batch-edit')" class="btn btn-blue" :disabled="selectedServers.length === 0">✏️ {{ trans.batchEdit }}</button>
       <button @click="$emit('batch-delete')" class="btn btn-red">🗑 {{ trans.batchDelete }}</button>
+      <button @click="$emit('batch-route-go')" class="btn" :disabled="selectedServers.length === 0 || routeGoDetecting" :title="trans.routeGoDetectTip">
+        {{ routeGoDetecting ? '⏳' : '🛰' }} {{ trans.routeGoBatchDetect }}{{ routeGoProgress ? ` ${routeGoProgress}` : '' }}
+      </button>
       <button @click="$emit('toggle-select-all')" class="btn">☐ {{ trans.toggleAll }}</button>
       <button @click="$emit('refresh-cache')" class="btn" :disabled="cacheRefreshing">{{ cacheRefreshing ? '⏳' : '🔄' }} {{ trans.refreshCache }}</button>
     </div>
@@ -189,6 +192,8 @@ const props = defineProps({
   selectedApiIndex: { type: Number, default: 0 },
   latestAgentVersion: { type: String, default: '' },
   cacheRefreshing: { type: Boolean, default: false },
+  routeGoDetecting: { type: Boolean, default: false },
+  routeGoProgress: { type: String, default: '' },
   copiedServerId: { type: [String, Number], default: null },
   copiedNoteServerId: { type: [String, Number], default: null },
   copiedSpecKey: { type: String, default: null }
@@ -198,7 +203,7 @@ const newServerName = defineModel('newServerName', { type: String, default: '' }
 const newServerGroup = defineModel('newServerGroup', { type: String, default: '' })
 
 const emit = defineEmits([
-  'add-server', 'auto-discovery-cmd', 'batch-edit', 'batch-delete', 'toggle-select-all', 'refresh-cache', 'select-all',
+  'add-server', 'auto-discovery-cmd', 'batch-edit', 'batch-delete', 'batch-route-go', 'toggle-select-all', 'refresh-cache', 'select-all',
   'drag-start', 'drop', 'toggle-server', 'copy-note',
   'copy-spec', 'copy-cmd', 'edit', 'delete'
 ])

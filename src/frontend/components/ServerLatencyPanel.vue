@@ -6,7 +6,7 @@
           <div class="three-net-head">
             <span class="three-net-label-group">
               <span class="three-net-name">{{ row.label }}</span>
-              <span v-if="row.routeType" :class="['route-badge', 'route-tier-' + row.routeTier]">{{ row.routeType }}</span>
+              <span v-if="row.routeType" :class="['route-badge', 'route-tier-' + row.routeTier]" :title="row.routeTitle || undefined">{{ row.routeType }}</span>
             </span>
             <strong class="three-net-value" :style="{ color: getPingColor(row.latestPing) }">{{ formatPingValue(row.latestPing) }}</strong>
           </div>
@@ -45,7 +45,7 @@
     <template v-if="variant === 'ring'">
       <span class="server-card-ping-chip" v-for="p in visiblePingList" :key="p.label">
         <span class="server-card-ping-label">{{ p.label }}</span>
-        <span v-if="p.routeType" :class="['route-badge', 'route-badge-compact', 'route-tier-' + p.routeTier]">{{ p.routeType }}</span>
+        <span v-if="p.routeType" :class="['route-badge', 'route-badge-compact', 'route-tier-' + p.routeTier]" :title="p.routeTitle || undefined">{{ p.routeType }}</span>
         <span class="server-card-ping-val" :style="{ color: getPingColor(p.value) }">{{ isPingValid(p.value) ? p.value + 'ms' : timeoutText }}</span>
       </span>
     </template>
@@ -53,7 +53,7 @@
       <div class="ping-item" v-for="p in visiblePingList" :key="p.label">
         <span class="ping-label">
           {{ p.label }}
-          <span v-if="p.routeType" :class="['route-badge', 'route-badge-compact', 'route-tier-' + p.routeTier]">{{ p.routeType }}</span>
+          <span v-if="p.routeType" :class="['route-badge', 'route-badge-compact', 'route-tier-' + p.routeTier]" :title="p.routeTitle || undefined">{{ p.routeType }}</span>
         </span>
         <span class="ping-value" :style="{ color: getPingColor(p.value) }">{{ !isPingValid(p.value) ? timeoutText : p.value + 'ms' }}</span>
       </div>
@@ -62,7 +62,7 @@
   <div v-if="showFallbackRouteStrip" :class="['route-badge-strip', { 'route-badge-strip-ring': variant === 'ring' }]">
     <span v-for="item in routeList" :key="item.key" class="route-strip-item">
       <span class="route-strip-carrier">{{ item.label }}</span>
-      <span :class="['route-badge', 'route-tier-' + item.tier]">{{ item.value }}</span>
+      <span :class="['route-badge', 'route-tier-' + item.tier]" :title="item.title || undefined">{{ item.value }}</span>
     </span>
   </div>
 </template>

@@ -221,7 +221,7 @@
               <td>
                 <b class="table-server-name">{{ server.name }}</b>
                 <div v-if="getServerRoutes(server).length" class="table-route-badges">
-                  <span v-for="r in getServerRoutes(server)" :key="r.key" :class="['route-badge', 'route-badge-compact', 'route-tier-' + r.tier]">
+                  <span v-for="r in getServerRoutes(server)" :key="r.key" :class="['route-badge', 'route-badge-compact', 'route-tier-' + r.tier]" :title="r.title || undefined">
                     {{ r.label }} {{ r.value }}
                   </span>
                 </div>
@@ -707,6 +707,9 @@ const getServerRoutes = (server) => extractServerRoutes(server, {
   ct: sysConfig.value.custom_ct_name || trans.value.customCt || 'CT',
   cu: sysConfig.value.custom_cu_name || trans.value.customCu || 'CU',
   cm: sysConfig.value.custom_cm_name || trans.value.customCm || 'CM'
+}, {
+  go: trans.value.routeGoShort || 'Out ',
+  back: trans.value.routeBackShort || 'Ret '
 })
 
 const formatSystemOs = (value) => {

@@ -862,6 +862,21 @@
         </div>
 
         <div class="form-row">
+          <div class="form-group flex-1">
+            <label class="form-label">
+              Globalping Token
+              <HelpTooltip :text="trans.globalpingTokenTip" />
+            </label>
+            <div class="password-input-wrapper">
+              <input type="text" name="globalping_token" autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" v-model.trim="settings.globalping_token" :class="['form-input', { 'secret-input-masked': !passwordVisible.globalpingToken }]" :placeholder="trans.globalpingTokenPlaceholder">
+              <button type="button" class="password-toggle" @click="$emit('toggle-password', 'globalpingToken')">
+                {{ passwordVisible.globalpingToken ? '🙈' : '👁️' }}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-row">
           <div class="form-group  flex-1">
             <button type="button" @click="$emit('query-d1-usage')" class="btn btn-primary btn-lg" :disabled="d1UsageLoading">{{ d1UsageLoading ? '⏳' : '🔍' }} {{ trans.queryD1Quota }}</button>
           </div>
