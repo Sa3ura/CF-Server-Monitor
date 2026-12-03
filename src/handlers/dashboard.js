@@ -55,8 +55,10 @@ function normalizePublicIpFields(item, ensureFields = true) {
   return item;
 }
 
-function withoutPrivateServerFields(server) {
+// includeUnlock：解锁检测结果默认只给登录用户 / App 口令，开启 show_unlock 后才对匿名访客公开
+function withoutPrivateServerFields(server, { includeUnlock = false } = {}) {
   const item = { ...server };
+  if (!includeUnlock) delete item.unlock_meta;
   delete item.bandwidth;
   delete item.note;
   delete item.auto_update;
@@ -214,7 +216,9 @@ export async function handleServerAPI(request, env, sys) {
     long_history_points: Number(normalizeLongHistoryPoints(sys.long_history_points))
   };
   
-  return createSuccessResponse(omitNullLossProbeFields(withoutPrivateServerFields(server)));
+  return createSuccessResponse(omitNullLossProbeFields(withoutPrivateServerFields(server, {
+    includeUnlock: canViewPrivate || sys.show_unlock === 'true'
+  })));
 }
 
 export async function handleServersAPI(request, env, sys) {
@@ -226,7 +230,8 @@ export async function handleServersAPI(request, env, sys) {
   }
   markFrontendRealtimeActive();
   
-  const results = (await getAllServers(env.DB, canViewPrivate)).map(withoutPrivateServerFields);
+  const includeUnlock = canViewPrivate || sys.show_unlock === 'true';
+  const results = (await getAllServers(env.DB, canViewPrivate)).map(server => withoutPrivateServerFields(server, { includeUnlock }));
   const shouldIncludeLatencyHistory = sys.show_three_net_details === 'true';
   
   const serverIds = results.map(server => server.id).filter(Boolean);

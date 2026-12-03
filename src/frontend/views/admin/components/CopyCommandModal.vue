@@ -170,6 +170,22 @@
         </div>
       </div>
 
+      <div v-if="unlockCheckCommand && targetOs !== 'windows'" class="form-group route-cmd-section">
+        <div class="route-cmd-header">
+          <label class="form-label no-margin">
+            {{ trans.unlockCheckCommand }}
+            <HelpTooltip :text="trans.unlockCheckTip" />
+          </label>
+          <button type="button" @click="$emit('copy-unlock-cmd')" class="btn btn-sm">
+            {{ copiedUnlockCmd ? '✅ ' + trans.copied : '📋 ' + trans.copy }}
+          </button>
+        </div>
+        <div class="cmd-output-wrapper" :class="{ copied: copiedUnlockCmd }">
+          <span class="cmd-prompt">$</span>
+          <pre class="cmd-output">{{ unlockCheckCommand }}</pre>
+        </div>
+      </div>
+
       <div class="modal-footer flex-justify-between">
         <div class="flex items-center gap-2">
           <button @click="$emit('copy-cmd')" class="btn btn-primary">{{ copiedCmd ? '✅ ' + trans.copied : '📋 ' + trans.copy }}</button> &nbsp; <button @click="$emit('open-edit-from-copy')" class="btn btn-blue">✏️ {{ trans.edit }}</button>
@@ -213,13 +229,16 @@ const props = defineProps({
   installCommand: { type: String, default: '' },
   copiedCmd: { type: Boolean, default: false },
   routeCheckCommand: { type: String, default: '' },
-  copiedRouteCmd: { type: Boolean, default: false }
+  copiedRouteCmd: { type: Boolean, default: false },
+  unlockCheckCommand: { type: String, default: '' },
+  copiedUnlockCmd: { type: Boolean, default: false }
 })
 
 const emit = defineEmits([
   'close',
   'copy-cmd',
   'copy-route-cmd',
+  'copy-unlock-cmd',
   'open-edit-from-copy',
   'update:target-os',
   'update:install-mode',

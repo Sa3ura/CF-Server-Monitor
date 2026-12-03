@@ -304,6 +304,15 @@
           <p v-if="routeGoStatus" :class="['text-sm', 'mt-1', routeGoStatusError ? 'text-red' : 'text-secondary']">{{ routeGoStatus }}</p>
         </div>
       </div>
+      <div class="form-row">
+        <div class="form-group flex-1">
+          <label class="form-label">
+            {{ trans.unlockTitle || 'Unlock check' }}
+            <HelpTooltip :text="trans.unlockCheckTip" />
+          </label>
+          <UnlockResults :meta="editForm.unlock_meta" :trans="trans" :empty-text="trans.unlockEmpty" />
+        </div>
+      </div>
       <div class="form-row mobile-two-row">
         <div class="form-group flex-1">
           <label class="form-label">&nbsp;</label>
@@ -391,6 +400,7 @@
 <script setup>
 import { computed, watch } from 'vue'
 import HelpTooltip from '../../../components/HelpTooltip.vue'
+import UnlockResults from '../../../components/UnlockResults.vue'
 import { PING_NODE_FIELDS, validatePingNode } from '../../../utils/pingNode.js'
 import { formatRouteGoProbe, getRouteGoProbe, ROUTE_PRESETS } from '../../../../utils/routeType.js'
 import { currentLang } from '../../../utils/i18n.js'

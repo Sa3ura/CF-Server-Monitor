@@ -117,6 +117,10 @@
             </span>
           </span>
         </div>
+        <div class="sysinfo-item sysinfo-item-wide" v-if="hasUnlockResults">
+          <span class="sysinfo-label">📺 {{ trans.unlockTitle }}</span>
+          <UnlockResults class="sysinfo-unlock" :meta="server.unlock_meta" :trans="trans" />
+        </div>
       </div>
     </div>
 
@@ -424,6 +428,8 @@ import { formatDateTime, normalizeTimestamp as normalizeMetricTimestamp } from '
 import useTheme from '../composables/useTheme'
 import { isDisabledProbeMetric } from '../utils/server.js'
 import { extractServerRoutes, getServerRouteEntry } from '../../utils/routeType.js'
+import { getUnlockRows } from '../../utils/unlock.js'
+import UnlockResults from '../components/UnlockResults.vue'
 import { resolvePlaybackCursor } from '../utils/playback.js'
 import { applyMikusThemeOptions } from '../utils/themeOptions.js'
 
@@ -785,6 +791,8 @@ const routeDirectionLabels = computed(() => ({
   go: trans.value.routeGoShort || 'Out ',
   back: trans.value.routeBackShort || 'Ret '
 }))
+
+const hasUnlockResults = computed(() => getUnlockRows(server.value?.unlock_meta).length > 0)
 
 const serverRoutes = computed(() => extractServerRoutes(server.value, {
   ct: pingLabel('ct'),

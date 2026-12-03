@@ -5658,6 +5658,16 @@ body.mikus-theme .mikus-stats-mascot-img {
     margin-top: 4px;
 }
 
+/* 解锁检测结果是一张小表格，单独占满信息面板一整行 */
+.sysinfo-item-wide {
+    grid-column: 1 / -1;
+}
+
+.sysinfo-unlock {
+    margin-top: 8px;
+    max-width: 560px;
+}
+
 .detail-route-list {
     display: inline-flex;
     flex-wrap: wrap;

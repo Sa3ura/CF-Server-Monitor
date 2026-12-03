@@ -765,6 +765,7 @@ interface Server {
   route_go_cu?: string;
   route_go_cm?: string;
   route_go_meta?: string; // 去程检测探针信息 JSON 字符串，见 API.md
+  unlock_meta?: string; // 流媒体 / AI 解锁检测结果 JSON 字符串（见 API.md 1.2）；匿名访客仅在后台开启「公开显示解锁结果」时返回
   ping?: LatencyWindowPoint[]; // 仅 /api/servers 的列表项返回；三网详情关闭时为空数组
   loss?: LatencyWindowPoint[]; // 仅 /api/servers 的列表项返回；三网详情关闭时为空数组
   ram_total: number;

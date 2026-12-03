@@ -6,6 +6,7 @@ import { handleAdminAPI } from './handlers/admin.js';
 import { serveFrontend } from './handlers/frontend.js';
 import { handleUpdate, handleWebSocketUpgrade, handleUpdateWebSocketUpgrade } from './handlers/update.js';
 import { handleRouteReport } from './handlers/route.js';
+import { handleUnlockReport } from './handlers/unlock.js';
 import { handleServerAPI, handleServersAPI } from './handlers/dashboard.js';
 import { handleTheme } from './handlers/theme.js';
 import { isValidThemeOptions, loadSettings, loadSiteSettings, loadAppearanceOptions, normalizeFrontendWsTimeoutMinutes, normalizeLongHistoryPoints, saveThemeOptions, setDebug, debug } from './utils/settings.js';
@@ -229,6 +230,7 @@ export default {
       '/api/ws',
       '/api/discord/interactions',
       '/api/route',
+      '/api/unlock',
     ];
 
     const isApiRequest = path.startsWith('/api/') || path.startsWith('/admin/api');
@@ -408,6 +410,7 @@ export default {
       { method: 'GET', path: '/api/ws', handler: async () => handleWebSocketUpgrade(request, env) },
       { method: 'POST', path: '/api/discord/interactions', handler: () => handleDiscordInteraction(request, env) },
       { method: 'POST', path: '/api/route', handler: () => handleRouteReport(request, env) },
+      { method: 'POST', path: '/api/unlock', handler: () => handleUnlockReport(request, env) },
 
       { method: 'GET', path: '/api/history/all', handler: async () => {
         await ensureSiteSettings();
