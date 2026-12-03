@@ -637,6 +637,8 @@ export default {
   routeGoSchedule: 'Scheduled outbound check',
   routeGoScheduleTip: 'The Worker\'s per-minute cron checks outbound routes automatically and writes the results back to each node; nothing needs to be installed on the nodes. One node is checked at a time, at least 5 minutes apart, to stay within the Globalping quota; nodes that have not reported for over a day are skipped. Checks pause for 1 hour after a rate limit. Outbound routes rarely change, so daily or weekly is recommended; set a Globalping token if you have many nodes.',
   routeGoScheduleOff: 'Off',
+  routeGoScheduleExclude: 'Exclude from scheduled outbound check',
+  routeGoScheduleExcludeTip: 'When checked, the scheduled outbound check in Settings skips this node. Useful when its outbound routes are filled in by hand and should not be overwritten. Manual "Detect outbound routes" still works.',
   routeCheckCommand: 'Three-Net Route Probe (One-Click Report)',
   unlockTitle: 'Streaming / AI Unlock',
   unlockService: 'Service',

@@ -637,6 +637,8 @@ export default {
   routeGoSchedule: 'Pemeriksaan rute keluar terjadwal',
   routeGoScheduleTip: 'Cron per menit di Worker memeriksa rute keluar secara otomatis dan menyimpan hasilnya ke setiap node; tidak perlu memasang apa pun di node. Satu node per kali, minimal berjarak 5 menit, agar kuota Globalping tidak habis; node yang tidak melapor lebih dari sehari dilewati. Berhenti 1 jam bila terkena batas laju. Rute keluar jarang berubah, jadi disarankan harian atau mingguan; isi token Globalping bila node Anda banyak.',
   routeGoScheduleOff: 'Mati',
+  routeGoScheduleExclude: 'Kecualikan dari pemeriksaan rute keluar terjadwal',
+  routeGoScheduleExcludeTip: 'Jika dicentang, pemeriksaan rute keluar terjadwal (Pengaturan) melewati node ini. Berguna bila rute keluarnya diisi manual dan tidak boleh ditimpa. Deteksi manual tetap bisa dipakai.',
   routeCheckCommand: 'Deteksi Rute 3-Jaringan (Laporan Sekali Klik)',
   unlockTitle: 'Buka Blokir Streaming / AI',
   unlockService: 'Layanan',

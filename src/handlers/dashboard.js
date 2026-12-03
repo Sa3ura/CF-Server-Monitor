@@ -70,6 +70,7 @@ function withoutPrivateServerFields(server, { includeUnlock = false } = {}) {
   delete item.ddns_domain;
   delete item.ddns_record_type;
   delete item.ip_change_notify_disabled;
+  delete item.route_go_schedule_disabled;
   return normalizePublicIpFields(item);
 }
 

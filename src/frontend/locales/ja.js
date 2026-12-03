@@ -637,6 +637,8 @@ export default {
   routeGoSchedule: '往路の定期チェック',
   routeGoScheduleTip: 'Worker の毎分 cron が往路を自動でチェックし、結果をノードに書き戻します。ノード側へのインストールは不要です。Globalping の上限を超えないよう 1 台ずつ、最低 5 分間隔で実行し、1 日以上報告のないノードはスキップします。レート制限時は 1 時間停止します。往路はほとんど変わらないため毎日または毎週を推奨します。ノードが多い場合は Globalping トークンを設定してください。',
   routeGoScheduleOff: 'オフ',
+  routeGoScheduleExclude: '往路の定期チェックから除外',
+  routeGoScheduleExcludeTip: 'チェックすると、設定の「往路の定期チェック」でこのノードをスキップします。往路を手動で入力していて自動結果で上書きしたくない場合に便利です。手動の往路検出には影響しません。',
   routeCheckCommand: '3キャリア帰路自動検出（ワンクリック報告）',
   unlockTitle: 'ストリーミング / AI 解除',
   unlockService: 'サービス',

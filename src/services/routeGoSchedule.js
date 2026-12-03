@@ -7,6 +7,7 @@ import {
   summarizeOutboundMeasurement
 } from './globalping.js';
 import { clearServersListCache, getAllServers, getServerDetail } from '../utils/cache.js';
+import { isEnabledFlag } from '../utils/serverBilling.js';
 import { normalizeRouteLabel, ROUTE_CARRIERS, ROUTE_GO_META_FIELD, ROUTE_GO_PREFIX } from '../utils/routeType.js';
 import { debug, normalizeRouteGoSchedule, ROUTE_GO_SCHEDULE_INTERVALS_MS } from '../utils/settings.js';
 
@@ -214,6 +215,8 @@ async function startNextJob(env, state, schedule, { now, token, fetchImpl }) {
   let nextDue = now + ROUTE_GO_RESCAN_MS;
   for (const server of servers) {
     existing.add(server.id);
+    // 节点勾选了「不参与去程定时检测」
+    if (isEnabledFlag(server.route_go_schedule_disabled)) continue;
     if (!resolveOutboundTarget(server)) continue;
     if (!(toTime(server.timestamp) > now - ROUTE_GO_STALE_REPORT_MS)) continue;
     const last = state.checked[server.id] || 0;

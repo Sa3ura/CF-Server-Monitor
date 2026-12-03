@@ -189,6 +189,12 @@
               <option :value="false">{{ trans.disabled }}</option>
             </select>
           </BatchEditField>
+          <BatchEditField :enabled="enabled.route_go_schedule_disabled" :label="trans.routeGoScheduleExclude" @toggle="toggleField('route_go_schedule_disabled', $event)">
+            <select v-model="form.route_go_schedule_disabled" class="form-select" :disabled="!enabled.route_go_schedule_disabled">
+              <option :value="true">{{ trans.enabled }}</option>
+              <option :value="false">{{ trans.disabled }}</option>
+            </select>
+          </BatchEditField>
         </div>
       </div>
 

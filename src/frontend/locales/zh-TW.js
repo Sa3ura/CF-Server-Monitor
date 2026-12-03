@@ -637,6 +637,8 @@ export default {
   routeGoSchedule: '去程定時檢測',
   routeGoScheduleTip: '由 Worker 的每分鐘定時任務自動檢測去程，結果直接寫回節點，不需要在節點上安裝任何東西。一次只測一台，每台之間至少間隔 5 分鐘，避免用光 Globalping 額度；超過 1 天沒上報的節點會跳過。被限流時暫停 1 小時。去程線路很少變動，建議每天或每週；節點較多時建議填寫 Globalping Token。',
   routeGoScheduleOff: '關閉',
+  routeGoScheduleExclude: '不參與去程定時檢測',
+  routeGoScheduleExcludeTip: '勾選後，後台設定的「去程定時檢測」會跳過這台節點，適合去程是手動填寫、不想被自動結果覆蓋的節點。不影響手動點「檢測去程」。',
   routeCheckCommand: '三網回程線路檢測（一鍵上報）',
   unlockTitle: '串流 / AI 解鎖',
   unlockService: '服務',

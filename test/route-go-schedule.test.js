@@ -8,6 +8,9 @@ import {
   ROUTE_GO_STATE_KEY,
   runScheduledRouteGo
 } from '../src/services/routeGoSchedule.js';
+import { handleAdminAPI } from '../src/handlers/admin.js';
+import { handleServerAPI } from '../src/handlers/dashboard.js';
+import { generateToken } from '../src/middleware/auth.js';
 import { clearAllCaches } from '../src/utils/cache.js';
 import { normalizeRouteGoSchedule } from '../src/utils/settings.js';
 
@@ -269,4 +272,94 @@ test('scheduled outbound check backs off on rate limits, finalizes timed-out job
   assert.equal(res.status, 'dropped');
   assert.equal(gp.calls.length, 0);
   assert.equal(servers[0].route_go_cu, undefined);
+});
+
+test('scheduled outbound check skips nodes excluded via route_go_schedule_disabled', async () => {
+  clearAllCaches();
+  const servers = [
+    { id: ID_A, name: 'A-excluded', last_ipv4: '203.0.113.10', timestamp: T0, route_go_schedule_disabled: '1' },
+    { id: ID_B, name: 'B', last_ipv4: '203.0.113.11', timestamp: T0, route_go_schedule_disabled: '0' }
+  ];
+  const db = makeDb(servers);
+  const gp = makeGlobalping();
+  const run = (offset) => runScheduledRouteGo({ DB: db }, { route_go_schedule: 'daily' }, { now: T0 + offset, fetchImpl: gp.fetchImpl });
+
+  let res = await run(0);
+  assert.equal(res.status, 'started');
+  assert.equal(res.id, ID_B);
+  assert.ok(gp.posts().every(c => c.body.target === '203.0.113.11'));
+
+  // B 测完后只剩被排除的 A：进入空闲，不会去测 A
+  gp.results['ct-icmp'] = finished([['202.97.41.198', 4134], ['218.30.54.214', 4134]]);
+  gp.results['cu-icmp'] = finished([['153.35.113.1', 4837], ['219.158.15.245', 4837]]);
+  gp.results['cm-icmp'] = finished([['221.183.92.194', 9808], ['223.119.8.1', 58807]]);
+  assert.equal((await run(MIN)).status, 'done');
+  gp.reset();
+  res = await run(6 * MIN);
+  assert.equal(res.status, 'idle');
+  assert.equal(gp.calls.length, 0);
+});
+
+test('admin edit saves route_go_schedule_disabled, auto-adds the column on old databases, and hides it publicly', async () => {
+  clearAllCaches();
+  const sys = { password: 'hash', jwt_secret: 'x'.repeat(32), is_public: 'true' };
+  const server = { id: ID_A, name: 'A', history_partition_id: 1, is_hidden: '0', route_go_schedule_disabled: '1' };
+  let missingOnce = true;
+  const edits = [];
+  const alters = [];
+  const db = {
+    prepare(sql) {
+      return {
+        args: [],
+        bind(...args) { this.args = args; return this; },
+        async first() {
+          if (sql.includes("key = 'site_options'")) return { value: JSON.stringify(sys) };
+          if (sql.includes('FROM servers WHERE id = ?')) return { ...server };
+          return null;
+        },
+        async all() {
+          if (sql.includes('PRAGMA table_info(servers)')) return { results: [{ name: 'id' }, { name: 'name' }] };
+          return { results: [{ ...server }] };
+        },
+        async run() {
+          if (sql.startsWith('ALTER TABLE servers ADD COLUMN')) alters.push(sql);
+          if (sql.includes('UPDATE servers') && sql.includes('route_go_schedule_disabled = COALESCE(?, route_go_schedule_disabled)')) {
+            if (missingOnce) {
+              missingOnce = false;
+              throw new Error('D1_ERROR: no such column: route_go_schedule_disabled');
+            }
+            edits.push(this.args);
+          }
+          return { success: true, meta: { changes: 1 } };
+        }
+      };
+    }
+  };
+  const env = { API_SECRET: 'secret', DB: db };
+  const token = await generateToken(env, sys);
+  const edit = (extra) => handleAdminAPI(new Request('https://example.com/admin/api', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({
+      action: 'edit', id: ID_A, name: 'A',
+      collect_interval: 0, report_interval: 60, wss_report_interval: 2, reset_day: 1, connection_mode: 'http', ping_mode: 'tcp',
+      ...extra
+    })
+  }), env, sys);
+
+  // 旧库缺列：自动补列并重试，一次保存就成功
+  const res = await edit({ route_go_schedule_disabled: '1' });
+  assert.equal(res.status, 200);
+  assert.ok(alters.some(sql => sql.includes('route_go_schedule_disabled')));
+  assert.equal(edits.length, 1);
+  assert.equal(edits[0].at(-2), '1');
+  assert.equal(edits[0].at(-1), ID_A);
+
+  // 旧版前端不带该字段：绑定 null，由 COALESCE 保留原值
+  assert.equal((await edit({})).status, 200);
+  assert.equal(edits[1].at(-2), null);
+
+  const publicRes = await handleServerAPI(new Request(`https://example.com/api/server?id=${ID_A}`), env, sys);
+  assert.equal(publicRes.status, 200);
+  assert.equal((await publicRes.json()).route_go_schedule_disabled, undefined);
 });

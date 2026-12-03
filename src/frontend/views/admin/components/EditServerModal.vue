@@ -302,6 +302,13 @@
             <HelpTooltip :text="trans.routeGoDetectTip" />
           </div>
           <p v-if="routeGoStatus" :class="['text-sm', 'mt-1', routeGoStatusError ? 'text-red' : 'text-secondary']">{{ routeGoStatus }}</p>
+          <div class="checkbox-item no-margin mt-1">
+            <input id="edit_route_go_schedule_disabled" type="checkbox" v-model="editForm.route_go_schedule_disabled">
+            <label for="edit_route_go_schedule_disabled">
+              {{ trans.routeGoScheduleExclude }}
+              <HelpTooltip :text="trans.routeGoScheduleExcludeTip" />
+            </label>
+          </div>
         </div>
       </div>
       <div class="form-row">

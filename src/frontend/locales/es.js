@@ -637,6 +637,8 @@ export default {
   routeGoSchedule: 'Comprobación de ida programada',
   routeGoScheduleTip: 'El cron por minuto del Worker comprueba automáticamente las rutas de ida y guarda el resultado en cada nodo; no hay que instalar nada en los nodos. Se comprueba un nodo a la vez, con al menos 5 minutos de separación, para no agotar la cuota de Globalping; se omiten los nodos sin reportar desde hace más de un día. Se pausa 1 hora si hay límite de tasa. Las rutas de ida casi no cambian: se recomienda diario o semanal; configura un token de Globalping si tienes muchos nodos.',
   routeGoScheduleOff: 'Desactivado',
+  routeGoScheduleExclude: 'Excluir de la comprobación de ida programada',
+  routeGoScheduleExcludeTip: 'Si se marca, la comprobación de ida programada (Ajustes) omite este nodo. Útil si sus rutas de ida se introducen a mano y no deben sobrescribirse. La detección manual sigue disponible.',
   routeCheckCommand: 'Detección de rutas 3-redes (envío directo)',
   unlockTitle: 'Desbloqueo streaming / IA',
   unlockService: 'Servicio',

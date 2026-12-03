@@ -1208,6 +1208,7 @@ const editForm = ref({
   is_hidden: false,
   offline_notify_disabled: false,
   ip_change_notify_disabled: false,
+  route_go_schedule_disabled: false,
   ddns_enabled: false,
   ddns_domain: '',
   ddns_record_type: 'AUTO',
@@ -1252,6 +1253,7 @@ const createBatchEditDefaults = () => ({
   is_hidden: false,
   offline_notify_disabled: false,
   ip_change_notify_disabled: false,
+  route_go_schedule_disabled: false,
   ddns_enabled: false,
   ddns_domain: '',
   ddns_record_type: 'AUTO',
@@ -2287,6 +2289,7 @@ const createEditFormFromServer = (server) => ({
     is_hidden: server.is_hidden === '1',
     offline_notify_disabled: server.offline_notify_disabled === '1',
     ip_change_notify_disabled: server.ip_change_notify_disabled === '1' || server.ip_change_notify_disabled === 1 || server.ip_change_notify_disabled === true,
+    route_go_schedule_disabled: server.route_go_schedule_disabled === '1' || server.route_go_schedule_disabled === 1 || server.route_go_schedule_disabled === true,
     ddns_enabled: server.ddns_enabled === '1' || server.ddns_enabled === 1 || server.ddns_enabled === true,
     ddns_domain: server.ddns_domain || '',
     ddns_record_type: ['A', 'AAAA', 'AUTO'].includes(String(server.ddns_record_type || '').toUpperCase())
@@ -2466,6 +2469,7 @@ const buildEditPayloadFromForm = (form) => {
       is_hidden: form.is_hidden ? '1' : '0',
       offline_notify_disabled: form.offline_notify_disabled ? '1' : '0',
       ip_change_notify_disabled: form.ip_change_notify_disabled ? '1' : '0',
+      route_go_schedule_disabled: form.route_go_schedule_disabled ? '1' : '0',
       ddns_enabled: form.ddns_enabled ? '1' : '0',
       ddns_domain: String(form.ddns_domain || '').trim().toLowerCase(),
       ddns_record_type: ['A', 'AAAA', 'AUTO'].includes(String(form.ddns_record_type || '').toUpperCase())
@@ -2556,6 +2560,7 @@ const saveEdit = async () => {
     is_hidden: editForm.value.is_hidden ? '1' : '0',
     offline_notify_disabled: editForm.value.offline_notify_disabled ? '1' : '0',
     ip_change_notify_disabled: editForm.value.ip_change_notify_disabled ? '1' : '0',
+    route_go_schedule_disabled: editForm.value.route_go_schedule_disabled ? '1' : '0',
     ddns_enabled: editForm.value.ddns_enabled ? '1' : '0',
     ddns_domain: ddnsDomain,
     ddns_record_type: ['A', 'AAAA', 'AUTO'].includes(String(editForm.value.ddns_record_type || '').toUpperCase())

@@ -637,6 +637,8 @@ export default {
   routeGoSchedule: 'Vérification aller planifiée',
   routeGoScheduleTip: 'Le cron minute du Worker vérifie automatiquement les routes aller et enregistre le résultat sur chaque nœud ; rien à installer sur les nœuds. Un seul nœud à la fois, espacés d\'au moins 5 minutes, pour rester dans le quota Globalping ; les nœuds sans rapport depuis plus d\'un jour sont ignorés. Pause d\'1 heure en cas de limitation. Les routes aller changent rarement : quotidien ou hebdomadaire recommandé ; ajoutez un jeton Globalping si vous avez beaucoup de nœuds.',
   routeGoScheduleOff: 'Désactivé',
+  routeGoScheduleExclude: 'Exclure de la vérification aller planifiée',
+  routeGoScheduleExcludeTip: 'Si coché, la vérification aller planifiée (Paramètres) ignore ce nœud. Utile si ses routes aller sont saisies à la main et ne doivent pas être écrasées. La détection manuelle reste disponible.',
   routeCheckCommand: 'Détection de route 3-réseaux (rapport en un clic)',
   unlockTitle: 'Déblocage streaming / IA',
   unlockService: 'Service',
