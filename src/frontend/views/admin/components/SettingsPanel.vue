@@ -201,6 +201,14 @@
 
         <div class="form-row">
           <div class="form-group flex-1 checkbox-item">
+            <input type="checkbox" id="cfg_show_unlock" v-model="settings.show_unlock">
+            <label>{{ trans.showUnlock }}</label>
+            <HelpTooltip :text="trans.showUnlockTip" />
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group flex-1 checkbox-item">
             <input type="checkbox" id="cfg_auto_discovery" v-model="settings.auto_discovery">
             <label><b>{{ trans.autoDiscovery }}</b></label>
             <HelpTooltip :text="trans.autoDiscoveryTip" />

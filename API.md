@@ -28,6 +28,7 @@
   - [0.6 CORS](#06-cors)
 - [1. 探针上报接口](#1-探针上报接口)
   - [1.1](#11-post-update---指标上报agent-入口) [`POST /update`](#11-post-update---指标上报agent-入口) [- 指标上报（Agent 入口）](#11-post-update---指标上报agent-入口)
+  - [1.2](#12-post-apiunlock---流媒体--ai-解锁检测上报) [`POST /api/unlock`](#12-post-apiunlock---流媒体--ai-解锁检测上报) [- 流媒体 / AI 解锁检测上报](#12-post-apiunlock---流媒体--ai-解锁检测上报)
 - [2. 公开 API（前端/管理端共用）](#2-公开-api前端管理端共用)
   - [2.1](#21-get-apiconfig---获取站点配置) [`GET /api/config`](#21-get-apiconfig---获取站点配置) [- 获取站点配置](#21-get-apiconfig---获取站点配置)
   - [2.1.1](#211-post-apitheme_options---保存第三方主题配置) [`POST /api/theme_options`](#211-post-apitheme_options---保存第三方主题配置) [- 保存第三方主题配置](#211-post-apitheme_options---保存第三方主题配置)
@@ -520,6 +521,36 @@ CORS_ALLOWED_ORIGINS=https://status.example.com,https://admin.example.com
 1. `POST /update` 的 `metrics_history` 只写入本次请求中最新的一个样本；`wss://.../update` 首条成功指标立即写入一次，后续按服务器 `report_interval` 最多写入一次 D1。
 2. 触发 Durable Object `MetricsBroadcaster` 内部广播，统一发送 `{type:"batchUpdate", ts, updates:[...]}` 格式，前端按样本时间逐个回放。
 3. 写入 `request.cf.country`（或 `cf-ipcountry` Header）作为该条记录的 `region` 字段。~~服务端会统一转大写。~~ **2026-07-26 修订**：当前按原值入库；Cloudflare 的国家代码通常为大写，但自定义回退 Header 不会被规范化。
+
+***
+
+### 1.2 `POST /api/unlock` - 流媒体 / AI 解锁检测上报
+
+由节点上执行的 `unlock-check.sh` 调用（命令可在后台「复制安装命令」窗口复制）。脚本用节点自己的出口 IP 检测 Netflix、Disney+、YouTube Premium、ChatGPT、Claude、Gemini、TikTok，IPv4 / IPv6 分开检测后一次性上报。该路径免 Turnstile，鉴权与三网回程上报 `/api/route` 相同。
+
+**请求体**（`Content-Type: application/json`，上限 16 KB）
+
+```json
+{
+  "id": "550e8400-e29b-41d4-a716-446655440000",
+  "secret": "API_SECRET",
+  "unlock": {
+    "v4": { "netflix": { "s": "yes", "r": "US" }, "chatgpt": { "s": "web", "r": "US" } },
+    "v6": { "netflix": { "s": "originals", "r": "US" } }
+  }
+}
+```
+
+| 字段 | 说明 |
+| --- | --- |
+| `unlock.v4` / `unlock.v6` | 各协议栈的检测结果，缺省表示该协议栈未检测 |
+| 服务键 | `netflix`、`disney`、`youtube`、`chatgpt`、`claude`、`gemini`、`tiktok`；未知键会被丢弃 |
+| `s` | 状态：`yes` 解锁、`originals` 仅自制剧（Netflix）、`web` 仅网页版（ChatGPT App 被拦）、`soon` 即将上线（Disney+）、`no` 不可用、`failed` 检测失败；其它值会被丢弃 |
+| `r` | 地区代码（2–3 位字母，可为空） |
+
+**响应**：`{ "success": true, "id": "...", "unlock_meta": { "at": 1764000000000, "v4": {...}, "v6": {...} } }`。整份结果覆盖写入 `servers.unlock_meta`，`at` 为服务端写入时间（毫秒）。
+
+**错误**：`401` secret 不匹配；`400` `invalidJson` / `invalidServerId` / `Missing unlock results`（没有任何有效结果）；`404` 服务器不存在；`413` 请求体过大。
 
 ***
 
@@ -1996,6 +2027,7 @@ UUID 缺失或格式非法时返回 `400 { "error": "invalidServerId", "code": 4
 | `loss_ct` / `loss_cu` / `loss_cm` / `loss_bd` / `loss_node_1` 至 `loss_node_4` | number\|null\|false | 各运营商及自定义节点丢包率 (%)；`false` 表示未配置/未上报/未取样（不显示），`null` 表示没有丢包样本，`0`–`100` 是有效值，`100` 配合对应 `ping_*` 的 `null` 表示全超时 |
 | `route_ct` / `route_cu` / `route_cm`          | string             | 三网**回程**线路（节点 → 国内），如 `CN2 GIA`、`9929`、`CMIN2`；由 `route-check.sh` 上报或后台手动填写，空字符串表示未设置 |
 | `route_go_ct` / `route_go_cu` / `route_go_cm` | string             | 三网**去程**线路（国内 → 节点）；由后台 Globalping 去程检测写入或手动填写，空字符串表示未设置 |
+| `unlock_meta`                                 | string             | 流媒体 / AI 解锁检测结果 JSON 字符串，形如 `{"at":1764000000000,"v4":{"netflix":{"s":"yes","r":"US"}},"v6":{...}}`，字段含义见 [1.2](#12-post-apiunlock---流媒体--ai-解锁检测上报)；空字符串表示未检测。`/api/servers`、`/api/server` 只在已登录 / App 口令访问或后台开启 `show_unlock` 时返回该字段 |
 | `route_go_meta`                               | string             | 去程检测元数据 JSON 字符串，形如 `{"ct":{"route":"163","city":"Xi'an","country":"CN","asn":4134,"network":"...","protocol":"icmp","at":1764000000000}}`；仅当 `route` 与当前 `route_go_*` 一致时代表该值来自该探针 |
 | `ping` / `loss`                               | array              | 仅 `/api/servers` 的 `servers[]` 列表项返回，`/api/server` 详情接口不返回；后台开启三网详情时，从 D1 最近 2 小时历史按时间范围抽样最多 20 个真实样本点，当前 Worker isolate 内缓存约 5 分钟；关闭三网详情时为空数组且不触发这部分 D1 查询。点格式为 `{ ts, ct, cu, cm, bd }`，`ct/cu/cm/bd` 分别对应电信、联通、移动、BGP。`ts` 为真实上报时间，不强制等差对齐，也不会用最近点补齐缺口 |
 | `ram_total` / `ram_used`                      | number             | MB                        |

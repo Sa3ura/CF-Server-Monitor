@@ -255,3 +255,24 @@ export function buildRouteCheckCommand({
   }
   return `curl -fsSL -A ${quotePosixShellArg(effectiveUa)} ${quotePosixShellArg(scriptUrl)} | bash -s -- ${params.join(' ')}`
 }
+
+/** 节点上执行的流媒体 / AI 解锁检测命令，结果上报到 /api/unlock */
+export function buildUnlockCheckCommand({
+  host = '',
+  serverId = '',
+  secret = '',
+  ua = ''
+} = {}) {
+  const cleanHost = String(host || '').trim().replace(/\/$/, '')
+  const effectiveUa = String(ua || '').trim() || 'cfsm'
+  const scriptUrl = cleanHost ? `${cleanHost}/unlock-check.sh` : '/unlock-check.sh'
+  const params = [
+    `-id=${quotePosixShellArg(serverId)}`,
+    `-secret=${quotePosixShellArg(secret)}`,
+    `-url=${quotePosixShellArg(cleanHost)}`
+  ]
+  if (effectiveUa !== 'cfsm') {
+    params.push(`-ua=${quotePosixShellArg(effectiveUa)}`)
+  }
+  return `curl -fsSL -A ${quotePosixShellArg(effectiveUa)} ${quotePosixShellArg(scriptUrl)} | bash -s -- ${params.join(' ')}`
+}

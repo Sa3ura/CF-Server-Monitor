@@ -105,7 +105,8 @@ export async function addServerColumns(db) {
       route_go_ct: "TEXT DEFAULT ''",
       route_go_cu: "TEXT DEFAULT ''",
       route_go_cm: "TEXT DEFAULT ''",
-      route_go_meta: "TEXT DEFAULT ''"
+      route_go_meta: "TEXT DEFAULT ''",
+      unlock_meta: "TEXT DEFAULT ''"
     };
     
     let added = 0;

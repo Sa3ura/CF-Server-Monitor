@@ -302,9 +302,12 @@
         :copied-cmd="copiedCmd"
         :route-check-command="getRouteCheckCommand()"
         :copied-route-cmd="copiedRouteCmd"
+        :unlock-check-command="getUnlockCheckCommand()"
+        :copied-unlock-cmd="copiedUnlockCmd"
         @close="closeCopyModal"
         @copy-cmd="copyCustomCmd"
         @copy-route-cmd="copyRouteCheckCmd"
+        @copy-unlock-cmd="copyUnlockCheckCmd"
         @update:target-os="targetOs = $event"
         @update:install-mode="installMode = $event"
         @update:install-gh-proxy="installGhProxy = $event"
@@ -646,6 +649,7 @@ import {
   buildAutoDiscoveryInstallCommand,
   buildCustomInstallCommand,
   buildRouteCheckCommand,
+  buildUnlockCheckCommand,
   buildUninstallCommand
 } from '../../utils/install-command.js'
 import { normalizeLanguagePreference, normalizeNotificationLanguagePreference, t, useTranslation } from '../../utils/i18n'
@@ -1045,6 +1049,7 @@ const settings = ref({
   show_expire: true,
   show_tf: true,
   show_three_net_details: true,
+  show_unlock: false,
   wss_report_enabled: true,
   wss_report_hours: Array.from({ length: 24 }, (_, hour) => hour),
   frontend_ws_timeout_minutes: 0,
@@ -1207,7 +1212,9 @@ const editForm = ref({
   route_go_ct: '',
   route_go_cu: '',
   route_go_cm: '',
-  route_go_meta: ''
+  route_go_meta: '',
+  // 只读展示：解锁检测结果由节点脚本上报，编辑时不提交
+  unlock_meta: ''
 })
 
 const createBatchEditDefaults = () => ({
@@ -1317,6 +1324,7 @@ const txCorrection = ref('')
 const autoUpdate = ref(false)
 const copiedCmd = ref(false)
 const copiedRouteCmd = ref(false)
+const copiedUnlockCmd = ref(false)
 const showAutoDiscoveryModal = ref(false)
 const autoDiscoveryTargetOs = ref('linux')
 const autoDiscoveryInstallMode = ref('current-user')
@@ -1623,6 +1631,7 @@ const loadSettings = async () => {
         show_expire: settingsData.show_expire === 'true',
         show_tf: settingsData.show_tf === 'true',
         show_three_net_details: settingsData.show_three_net_details === 'true' || settingsData.show_three_net_details === true,
+        show_unlock: settingsData.show_unlock === 'true' || settingsData.show_unlock === true,
         wss_report_enabled: settingsData.wss_report_enabled === 'true' || settingsData.wss_report_enabled === true,
         wss_report_hours: normalizeWssReportHoursSetting(settingsData.wss_report_hours),
         frontend_ws_timeout_minutes: normalizeFrontendWsTimeoutMinutesSetting(settingsData.frontend_ws_timeout_minutes),
@@ -1854,6 +1863,7 @@ const saveSettings = async () => {
       show_expire: settings.value.show_expire ? 'true' : 'false',
       show_tf: settings.value.show_tf ? 'true' : 'false',
       show_three_net_details: settings.value.show_three_net_details ? 'true' : 'false',
+      show_unlock: settings.value.show_unlock ? 'true' : 'false',
       wss_report_enabled: settings.value.wss_report_enabled ? 'true' : 'false',
       wss_report_hours: normalizeWssReportHoursSetting(settings.value.wss_report_hours),
       frontend_ws_timeout_minutes: String(frontendWsTimeoutMinutes),
@@ -2075,6 +2085,7 @@ const copyCmd = (serverId) => {
   autoUpdate.value = server?.auto_update === '1' || server?.auto_update === 1 || server?.auto_update === true
   copiedCmd.value = false
   copiedRouteCmd.value = false
+  copiedUnlockCmd.value = false
   showCopyModal.value = true
 }
 
@@ -2105,6 +2116,13 @@ const getRouteCheckCommand = () => buildRouteCheckCommand({
   secret: apiSecret.value,
   ua: installUserAgent(),
   ghProxy: installGhProxy.value
+})
+
+const getUnlockCheckCommand = () => buildUnlockCheckCommand({
+  host: selectedApiBase.value,
+  serverId: copyServerId.value,
+  secret: apiSecret.value,
+  ua: installUserAgent()
 })
 
 const getAutoDiscoveryInstallCommand = () => buildAutoDiscoveryInstallCommand({
@@ -2176,8 +2194,21 @@ const copyRouteCheckCmd = async () => {
   }, 1500)
 }
 
+const copyUnlockCheckCmd = async () => {
+  const copied = await copyTextToClipboard(getUnlockCheckCommand())
+  if (!copied) {
+    alertMessage.value = trans.value.httpsRequired
+    return
+  }
+  copiedUnlockCmd.value = true
+  setTimeout(() => {
+    copiedUnlockCmd.value = false
+  }, 1500)
+}
+
 const closeCopyModal = () => {
   copiedRouteCmd.value = false
+  copiedUnlockCmd.value = false
   showCopyModal.value = false
 }
 
@@ -2255,7 +2286,8 @@ const createEditFormFromServer = (server) => ({
     route_go_ct: server.route_go_ct || '',
     route_go_cu: server.route_go_cu || '',
     route_go_cm: server.route_go_cm || '',
-    route_go_meta: server.route_go_meta || ''
+    route_go_meta: server.route_go_meta || '',
+    unlock_meta: server.unlock_meta || ''
 })
 
 const openEditModal = (server) => {
