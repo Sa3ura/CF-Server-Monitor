@@ -879,7 +879,8 @@ watch(
 
 .theme-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  /* min() 防止窄屏下 320px 的最小列宽撑出容器 */
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
   gap: 16px;
 }
 

@@ -2193,6 +2193,7 @@ body::before {
 
 .batch-actions {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     margin-bottom: 16px;
 }
@@ -5261,14 +5262,27 @@ body.mikus-theme .mikus-stats-mascot-img {
     .tabs{
         width: 100%;
         justify-content: space-between;
+        /* 标签放不下时横向滑动，而不是把文字挤成两行 */
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+
+    .tabs::-webkit-scrollbar{
+        display: none;
     }
 
     .btn, .tab-btn{
         padding: 8px 5px;
         font-size: 11px;
     }
-    
+
+    .tab-btn{
+        flex-shrink: 0;
+        white-space: nowrap;
+    }
+
     .tab-btn::before{
+        display: none;
         margin-right: 4px;
     }
 
@@ -5402,7 +5416,15 @@ body.mikus-theme .mikus-stats-mascot-img {
     }
 
     .settings-grid {
-        grid-template-columns: 1fr;
+        /* minmax(0, 1fr)：长选项文字的 select 不会把列撑宽（如英文通知设置） */
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    /* 法语/西语等长按钮文字在窄屏换行，而不是溢出卡片 */
+    .settings-grid .btn,
+    .settings-grid .inline-help-action {
+        max-width: 100%;
+        white-space: normal;
     }
 
     .ping-node-grid {
