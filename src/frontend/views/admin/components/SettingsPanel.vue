@@ -882,6 +882,18 @@
               </button>
             </div>
           </div>
+          <div class="form-group flex-1">
+            <label class="form-label">
+              {{ trans.routeGoSchedule }}
+              <HelpTooltip :text="trans.routeGoScheduleTip" />
+            </label>
+            <select v-model="settings.route_go_schedule" class="form-select">
+              <option value="">{{ trans.routeGoScheduleOff }}</option>
+              <option value="12h">{{ trans.schedule12h }}</option>
+              <option value="daily">{{ trans.scheduleDaily }}</option>
+              <option value="weekly">{{ trans.scheduleWeekly }}</option>
+            </select>
+          </div>
         </div>
 
         <div class="form-row">

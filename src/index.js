@@ -1,6 +1,7 @@
 import { initDatabase, weeklyCleanup, getMetricsHistory, clearHistory } from './database/schema.js';
 import { checkOfflineNodes, checkExpiringServers, checkResourceAlerts } from './services/notification.js';
 import { handleDiscordInteraction } from './services/discord.js';
+import { runScheduledRouteGo } from './services/routeGoSchedule.js';
 import { updateDatabase } from './database/updateDatabase.js';
 import { handleAdminAPI } from './handlers/admin.js';
 import { serveFrontend } from './handlers/frontend.js';
@@ -496,6 +497,12 @@ export default {
         debug('[Cron] 开始执行资源负载告警检测');
         await checkResourceAlerts(env, { siteSettings });
         debug('[Cron] 资源负载告警检测完成');
+        // 去程定时检测（未开启时不读写 D1）；失败不影响告警等其他任务
+        try {
+          await runScheduledRouteGo(env, siteSettings);
+        } catch (e) {
+          console.error('[Cron] 去程定时检测失败:', e);
+        }
       }
     } else if (cron === '0 * * * *') {
       if (day === 0 && hour === 0) {
