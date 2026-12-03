@@ -10,6 +10,8 @@ PANEL_URL=""
 USER_AGENT="cfsm"
 IP_MODE="auto"
 DRY_RUN=0
+SCHEDULE=""
+UNSCHEDULE=0
 TIMEOUT="${UNLOCK_TIMEOUT:-10}"
 UA_BROWSER="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 DISNEY_API_KEY="ZGlzbmV5JmJyb3dzZXImMS4wLjA.Cu56AgSfBTDag5NiRA81oLHkDZfu5L3CKadnefEAY84"
@@ -35,6 +37,8 @@ Options:
   -4              Test IPv4 only
   -6              Test IPv6 only
   -dry-run        Print the JSON payload without posting to the panel
+  -schedule=FREQ  Also install a cron job: 6h | 12h | daily | weekly (time is derived from the server ID)
+  -unschedule     Remove the cron job installed by -schedule and exit
 
 Services: Netflix, Disney+, YouTube Premium, ChatGPT, Claude, Gemini, TikTok
 EOF
@@ -49,6 +53,8 @@ for arg in "$@"; do
     -4) IP_MODE="4" ;;
     -6) IP_MODE="6" ;;
     -dry-run) DRY_RUN=1 ;;
+    -schedule=*) SCHEDULE="${arg#*=}" ;;
+    -unschedule) UNSCHEDULE=1 ;;
     -h|--help) usage; exit 0 ;;
     *) echo "[!] Unknown option: $arg" >&2; usage; exit 1 ;;
   esac
@@ -59,7 +65,12 @@ if ! command -v curl >/dev/null 2>&1; then
   exit 1
 fi
 
-if [ "$DRY_RUN" -eq 0 ]; then
+case "$SCHEDULE" in
+  ""|6h|12h|daily|weekly) ;;
+  *) echo "[!] Invalid -schedule value: $SCHEDULE (use 6h, 12h, daily or weekly)." >&2; exit 1 ;;
+esac
+
+if [ "$DRY_RUN" -eq 0 ] && [ "$UNSCHEDULE" -eq 0 ]; then
   if [ -z "$SERVER_ID" ] || [ -z "$SECRET" ] || [ -z "$PANEL_URL" ]; then
     echo "[!] -id, -secret and -url are required (or use -dry-run)." >&2
     usage
@@ -68,6 +79,112 @@ if [ "$DRY_RUN" -eq 0 ]; then
 fi
 
 PANEL_URL="${PANEL_URL%/}"
+
+# ---------- 定时执行（cron） ----------
+# -schedule=6h|12h|daily|weekly：按当前参数立即执行一次，同时把同样的命令写进 crontab；
+# -unschedule：删除本脚本安装的定时任务后退出。
+# 执行时刻由服务器 ID 派生出固定的分钟 / 小时，多台节点自然错开，不会同时请求外部服务。
+# 定时命令（含 API_SECRET）写在仅属主可读的 runner 脚本里，而不是直接写进 crontab。
+
+schedule_dir() {
+  if [ "$(id -u 2>/dev/null || echo 1)" = "0" ]; then
+    echo "/etc/cfsm"
+  else
+    echo "${HOME:-/tmp}/.cfsm"
+  fi
+}
+
+# schedule_cron_expr <6h|12h|daily|weekly> <小时偏移>
+schedule_cron_expr() {
+  local seed minute hour dow
+  seed="$(printf '%s' "$SERVER_ID" | cksum | cut -d' ' -f1)"
+  minute=$(( seed % 60 ))
+  hour=$(( (seed / 60 + $2) % 24 ))
+  dow=$(( (seed / 1440) % 7 ))
+  case "$1" in
+    6h) printf '%s %s,%s,%s,%s * * *' "$minute" $(( hour % 6 )) $(( hour % 6 + 6 )) $(( hour % 6 + 12 )) $(( hour % 6 + 18 )) ;;
+    12h) printf '%s %s,%s * * *' "$minute" $(( hour % 12 )) $(( hour % 12 + 12 )) ;;
+    daily) printf '%s %s * * *' "$minute" "$hour" ;;
+    weekly) printf '%s %s * * %s' "$minute" "$hour" "$dow" ;;
+    *) return 1 ;;
+  esac
+}
+
+# remove_schedule <kind>
+remove_schedule() {
+  local marker="# cfsm-$1-check" current
+  if command -v crontab >/dev/null 2>&1; then
+    current="$(crontab -l 2>/dev/null || true)"
+    if printf '%s\n' "$current" | grep -qF "$marker"; then
+      { printf '%s\n' "$current" | grep -vF "$marker" || true; } | crontab -
+    fi
+  fi
+  rm -f "$(schedule_dir)/$1-check.sh"
+}
+
+# install_schedule <kind> <频率> <小时偏移> <传给脚本的参数...>
+install_schedule() {
+  local kind="$1" freq="$2" offset="$3"
+  shift 3
+  local marker="# cfsm-${kind}-check" expr dir runner log current arg
+  if ! command -v crontab >/dev/null 2>&1; then
+    echo "[!] crontab not found; install cron (e.g. cronie / cron / busybox crond) to use -schedule." >&2
+    return 1
+  fi
+  expr="$(schedule_cron_expr "$freq" "$offset")" || return 1
+  dir="$(schedule_dir)"
+  if ! mkdir -p "$dir" || ! chmod 700 "$dir"; then
+    echo "[!] Cannot create ${dir}." >&2
+    return 1
+  fi
+  runner="${dir}/${kind}-check.sh"
+  log="${dir}/${kind}-check.log"
+  {
+    printf '#!/usr/bin/env bash\n'
+    printf '# Installed by CF-Server-Monitor %s-check.sh (-schedule=%s). Remove: run the command with -unschedule.\n' "$kind" "$freq"
+    printf 'curl -fsSL -A %q %q | bash -s --' "$USER_AGENT" "${PANEL_URL}/${kind}-check.sh"
+    for arg in "$@"; do printf ' %q' "$arg"; done
+    printf '\n'
+  } > "$runner" || { echo "[!] Cannot write ${runner}." >&2; return 1; }
+  chmod 700 "$runner" || return 1
+  current="$(crontab -l 2>/dev/null || true)"
+  {
+    if [ -n "$current" ]; then
+      printf '%s\n' "$current" | grep -vF "$marker" || true
+    fi
+    printf '%s bash %q > %q 2>&1 %s\n' "$expr" "$runner" "$log" "$marker"
+  } | crontab - || { echo "[!] crontab update failed." >&2; return 1; }
+  echo "[+] Scheduled ${kind} check (${freq}): cron '${expr}', runner ${runner}, log ${log}"
+}
+
+# handle_schedule <kind> <小时偏移> <原始参数...>：处理 -schedule / -unschedule，必要时直接退出
+handle_schedule() {
+  local kind="$1" offset="$2"
+  shift 2
+  local run_args=() arg
+  for arg in "$@"; do
+    case "$arg" in
+      -schedule=*|-unschedule|-dry-run) ;;
+      *) run_args+=("$arg") ;;
+    esac
+  done
+  if [ "$UNSCHEDULE" -eq 1 ]; then
+    remove_schedule "$kind"
+    echo "[+] Removed scheduled ${kind} check."
+    exit 0
+  fi
+  if [ -n "$SCHEDULE" ]; then
+    if [ "$DRY_RUN" -eq 1 ]; then
+      echo "[*] -dry-run: would schedule ${kind} check with cron '$(schedule_cron_expr "$SCHEDULE" "$offset")'"
+    else
+      install_schedule "$kind" "$SCHEDULE" "$offset" ${run_args[@]+"${run_args[@]}"} || echo "[!] Failed to install schedule; running once only." >&2
+    fi
+  fi
+}
+
+# 解锁检测排在每天固定时刻（偏移 0 小时），回程检测偏移 3 小时，避免同时跑
+handle_schedule unlock 0 "$@"
+
 TMP_DIR="$(mktemp -d 2>/dev/null || mktemp -d -t cfsm-unlock)"
 
 # ---------- helpers ----------

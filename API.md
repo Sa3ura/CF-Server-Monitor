@@ -528,6 +528,8 @@ CORS_ALLOWED_ORIGINS=https://status.example.com,https://admin.example.com
 
 由节点上执行的 `unlock-check.sh` 调用（命令可在后台「复制安装命令」窗口复制）。脚本用节点自己的出口 IP 检测 Netflix、Disney+、YouTube Premium、ChatGPT、Claude、Gemini、TikTok，IPv4 / IPv6 分开检测后一次性上报。该路径免 Turnstile，鉴权与三网回程上报 `/api/route` 相同。
 
+> **定时执行**：`unlock-check.sh` 与 `route-check.sh` 都支持 `-schedule=6h|12h|daily|weekly`（立即执行一次并写入节点 crontab）和 `-unschedule`（删除已安装的定时任务），后台复制命令窗口的「定时执行」选项会自动带上这些参数。执行时刻由服务器 ID 派生（回程比解锁晚 3 小时），命令连同 `API_SECRET` 写在仅属主可读的 `/etc/cfsm/<kind>-check.sh`（非 root 为 `~/.cfsm/`），日志为同目录 `<kind>-check.log`。面板本身不会主动触发节点检测。
+
 **请求体**（`Content-Type: application/json`，上限 16 KB）
 
 ```json

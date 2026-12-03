@@ -168,6 +168,12 @@
           <span class="cmd-prompt">$</span>
           <pre class="cmd-output">{{ routeCheckCommand }}</pre>
         </div>
+        <div class="route-cmd-schedule">
+          <label class="form-label no-margin">{{ trans.checkSchedule }} <HelpTooltip :text="trans.checkScheduleTip" /></label>
+          <select class="form-select route-cmd-schedule-select" :value="routeSchedule" @change="$emit('update:route-schedule', $event.target.value)">
+            <option v-for="option in scheduleOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+          </select>
+        </div>
       </div>
 
       <div v-if="unlockCheckCommand && targetOs !== 'windows'" class="form-group route-cmd-section">
@@ -183,6 +189,12 @@
         <div class="cmd-output-wrapper" :class="{ copied: copiedUnlockCmd }">
           <span class="cmd-prompt">$</span>
           <pre class="cmd-output">{{ unlockCheckCommand }}</pre>
+        </div>
+        <div class="route-cmd-schedule">
+          <label class="form-label no-margin">{{ trans.checkSchedule }} <HelpTooltip :text="trans.checkScheduleTip" /></label>
+          <select class="form-select route-cmd-schedule-select" :value="unlockSchedule" @change="$emit('update:unlock-schedule', $event.target.value)">
+            <option v-for="option in scheduleOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+          </select>
         </div>
       </div>
 
@@ -231,7 +243,9 @@ const props = defineProps({
   routeCheckCommand: { type: String, default: '' },
   copiedRouteCmd: { type: Boolean, default: false },
   unlockCheckCommand: { type: String, default: '' },
-  copiedUnlockCmd: { type: Boolean, default: false }
+  copiedUnlockCmd: { type: Boolean, default: false },
+  routeSchedule: { type: String, default: '' },
+  unlockSchedule: { type: String, default: '' }
 })
 
 const emit = defineEmits([
@@ -239,6 +253,8 @@ const emit = defineEmits([
   'copy-cmd',
   'copy-route-cmd',
   'copy-unlock-cmd',
+  'update:route-schedule',
+  'update:unlock-schedule',
   'open-edit-from-copy',
   'update:target-os',
   'update:install-mode',
@@ -248,6 +264,16 @@ const emit = defineEmits([
 ])
 
 const CUSTOM_GH_PROXY_VALUE = '__custom__'
+
+// 回程 / 解锁检测的定时选项：空值只执行一次，off 生成 -unschedule 删除已安装的定时任务
+const scheduleOptions = computed(() => [
+  { value: '', label: props.trans.scheduleOnce },
+  { value: '6h', label: props.trans.schedule6h },
+  { value: '12h', label: props.trans.schedule12h },
+  { value: 'daily', label: props.trans.scheduleDaily },
+  { value: 'weekly', label: props.trans.scheduleWeekly },
+  { value: 'off', label: props.trans.scheduleOff }
+])
 const ghProxyOptions = [
   { value: '', label: props.trans.ghProxyPlaceholder || 'Direct' },
   { value: 'https://ghfast.top/', label: 'https://ghfast.top/' },

@@ -304,10 +304,14 @@
         :copied-route-cmd="copiedRouteCmd"
         :unlock-check-command="getUnlockCheckCommand()"
         :copied-unlock-cmd="copiedUnlockCmd"
+        :route-schedule="routeCheckSchedule"
+        :unlock-schedule="unlockCheckSchedule"
         @close="closeCopyModal"
         @copy-cmd="copyCustomCmd"
         @copy-route-cmd="copyRouteCheckCmd"
         @copy-unlock-cmd="copyUnlockCheckCmd"
+        @update:route-schedule="routeCheckSchedule = $event"
+        @update:unlock-schedule="unlockCheckSchedule = $event"
         @update:target-os="targetOs = $event"
         @update:install-mode="installMode = $event"
         @update:install-gh-proxy="installGhProxy = $event"
@@ -1325,6 +1329,9 @@ const autoUpdate = ref(false)
 const copiedCmd = ref(false)
 const copiedRouteCmd = ref(false)
 const copiedUnlockCmd = ref(false)
+// 回程 / 解锁检测命令的定时选项（'' 只执行一次）
+const routeCheckSchedule = ref('')
+const unlockCheckSchedule = ref('')
 const showAutoDiscoveryModal = ref(false)
 const autoDiscoveryTargetOs = ref('linux')
 const autoDiscoveryInstallMode = ref('current-user')
@@ -2115,14 +2122,16 @@ const getRouteCheckCommand = () => buildRouteCheckCommand({
   serverId: copyServerId.value,
   secret: apiSecret.value,
   ua: installUserAgent(),
-  ghProxy: installGhProxy.value
+  ghProxy: installGhProxy.value,
+  schedule: routeCheckSchedule.value
 })
 
 const getUnlockCheckCommand = () => buildUnlockCheckCommand({
   host: selectedApiBase.value,
   serverId: copyServerId.value,
   secret: apiSecret.value,
-  ua: installUserAgent()
+  ua: installUserAgent(),
+  schedule: unlockCheckSchedule.value
 })
 
 const getAutoDiscoveryInstallCommand = () => buildAutoDiscoveryInstallCommand({

@@ -4,7 +4,7 @@ import test from 'node:test';
 import worker from '../src/index.js';
 import { handleServerAPI } from '../src/handlers/dashboard.js';
 import { generateToken } from '../src/middleware/auth.js';
-import { buildUnlockCheckCommand } from '../src/frontend/utils/install-command.js';
+import { buildRouteCheckCommand, buildUnlockCheckCommand } from '../src/frontend/utils/install-command.js';
 import { clearAllCaches } from '../src/utils/cache.js';
 import {
   getBestUnlockEntry,
@@ -204,4 +204,18 @@ test('buildUnlockCheckCommand quotes arguments and only adds -ua when customized
     }),
     "curl -fsSL -A 'my-waf-ua' 'https://panel.example.com/unlock-check.sh' | bash -s -- -id='id-1' -secret='s' -url='https://panel.example.com' -ua='my-waf-ua'"
   );
+});
+
+test('check commands append -schedule / -unschedule only for preset values', () => {
+  const base = { host: 'https://panel.example.com', serverId: 'id-1', secret: 's' };
+  assert.match(buildUnlockCheckCommand({ ...base, schedule: 'daily' }), / -schedule=daily$/);
+  assert.match(buildUnlockCheckCommand({ ...base, schedule: '6h' }), / -schedule=6h$/);
+  assert.match(buildUnlockCheckCommand({ ...base, schedule: 'off' }), / -unschedule$/);
+  assert.doesNotMatch(buildUnlockCheckCommand({ ...base, schedule: '' }), /schedule/);
+  // 非预设值（含注入尝试）一律忽略
+  assert.doesNotMatch(buildUnlockCheckCommand({ ...base, schedule: 'daily; rm -rf /' }), /schedule|rm -rf/);
+
+  assert.match(buildRouteCheckCommand({ ...base, ghProxy: 'https://ghfast.top/', schedule: 'weekly' }), / -ghproxy='https:\/\/ghfast\.top\/' -schedule=weekly$/);
+  assert.match(buildRouteCheckCommand({ ...base, schedule: 'off' }), / -unschedule$/);
+  assert.doesNotMatch(buildRouteCheckCommand(base), /schedule/);
 });

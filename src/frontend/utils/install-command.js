@@ -231,12 +231,22 @@ export function buildAutoDiscoveryInstallCommand({
   return buildInstallAsCfsmCommand(installCommand, trans.nonRootInstallRunStep, trans)
 }
 
+// 回程 / 解锁检测脚本的定时参数：6h / 12h / daily / weekly 安装 cron，off 删除已安装的 cron
+export const CHECK_SCHEDULE_VALUES = ['6h', '12h', 'daily', 'weekly']
+
+function buildCheckScheduleArg(schedule) {
+  const value = String(schedule || '').trim()
+  if (value === 'off') return '-unschedule'
+  return CHECK_SCHEDULE_VALUES.includes(value) ? `-schedule=${value}` : ''
+}
+
 export function buildRouteCheckCommand({
   host = '',
   serverId = '',
   secret = '',
   ua = '',
-  ghProxy = ''
+  ghProxy = '',
+  schedule = ''
 } = {}) {
   const cleanHost = String(host || '').trim().replace(/\/$/, '')
   const effectiveUa = String(ua || '').trim() || 'cfsm'
@@ -253,6 +263,8 @@ export function buildRouteCheckCommand({
   if (proxy) {
     params.push(`-ghproxy=${quotePosixShellArg(proxy)}`)
   }
+  const scheduleArg = buildCheckScheduleArg(schedule)
+  if (scheduleArg) params.push(scheduleArg)
   return `curl -fsSL -A ${quotePosixShellArg(effectiveUa)} ${quotePosixShellArg(scriptUrl)} | bash -s -- ${params.join(' ')}`
 }
 
@@ -261,7 +273,8 @@ export function buildUnlockCheckCommand({
   host = '',
   serverId = '',
   secret = '',
-  ua = ''
+  ua = '',
+  schedule = ''
 } = {}) {
   const cleanHost = String(host || '').trim().replace(/\/$/, '')
   const effectiveUa = String(ua || '').trim() || 'cfsm'
@@ -274,5 +287,7 @@ export function buildUnlockCheckCommand({
   if (effectiveUa !== 'cfsm') {
     params.push(`-ua=${quotePosixShellArg(effectiveUa)}`)
   }
+  const scheduleArg = buildCheckScheduleArg(schedule)
+  if (scheduleArg) params.push(scheduleArg)
   return `curl -fsSL -A ${quotePosixShellArg(effectiveUa)} ${quotePosixShellArg(scriptUrl)} | bash -s -- ${params.join(' ')}`
 }
