@@ -174,14 +174,16 @@ check_chatgpt() {
   # 地区是否受支持：不支持的地区会返回 unsupported_country
   compliance="$(curl "-${v}" -s --max-time "$TIMEOUT" -A "$UA_BROWSER" 'https://api.openai.com/compliance/cookie_requirements' \
     -H 'authorization: Bearer null' -H 'origin: https://platform.openai.com' -H 'referer: https://platform.openai.com/' 2>/dev/null || true)"
-  # App 端是否放行：机房 IP 常被拦（cf_details），此时只能用网页版
+  # App 端是否放行：iOS 接口提示 VPN 或 cf_details 带 (1)/(2)（不允许的 ISP）时只能用网页版。
+  # 注意：机房 IP 用非 App 客户端访问时普遍返回 "Request is not allowed" + type:dc，
+  # 这并不代表 App 被拦，不能据此判为仅网页（社区脚本同样不把它当成拦截）。
   ios="$(curl "-${v}" -sL --max-time "$TIMEOUT" -A "$UA_BROWSER" 'https://ios.chat.openai.com/' 2>/dev/null || true)"
   if [ -z "$compliance" ] && [ -z "$ios" ]; then echo "failed"; return; fi
   region="$(clean_region "$(curl "-${v}" -s --max-time "$TIMEOUT" 'https://chatgpt.com/cdn-cgi/trace' 2>/dev/null | sed -n 's/^loc=//p')")"
   if printf '%s' "$compliance" | grep -q 'unsupported_country'; then echo "no $region"; return; fi
   if printf '%s' "$ios" | grep -q 'blocked_why_headline\|unsupported_country_region_territory'; then echo "no $region"; return; fi
   if [ -z "$compliance" ]; then echo "failed $region"; return; fi
-  if printf '%s' "$ios" | grep -q '"cf_details"'; then
+  if printf '%s' "$ios" | grep -qi 'VPN' || printf '%s' "$ios" | grep -q '"cf_details"[^}]*([12])'; then
     echo "web $region"
   else
     echo "yes $region"
