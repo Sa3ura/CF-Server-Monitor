@@ -280,6 +280,7 @@
         :install-gh-proxy="installGhProxy"
         :install-version="installVersion"
         :install-instance="installInstance"
+        :ping-source="pingSource"
         :collect-interval="collectInterval"
         :report-interval="reportInterval"
         :wss-report-interval="wssReportInterval"
@@ -317,6 +318,7 @@
         @update:install-gh-proxy="installGhProxy = $event"
         @update:install-version="installVersion = $event"
         @update:install-instance="installInstance = $event"
+        @update:ping-source="pingSource = $event"
         @open-edit-from-copy="openEditModalFromCopy"
       />
 
@@ -1310,6 +1312,7 @@ const installMode = ref('current-user')
 const installGhProxy = ref('')
 const installVersion = ref('')
 const installInstance = ref('')
+const pingSource = ref('')
 const collectInterval = ref(0)
 const reportInterval = ref(60)
 const wssReportInterval = ref(2)
@@ -2063,6 +2066,7 @@ const copyCmd = (serverId) => {
   installGhProxy.value = ''
   installVersion.value = ''
   installInstance.value = ''
+  pingSource.value = ''
   collectInterval.value = server?.collect_interval ?? 0
   reportInterval.value = server?.report_interval || 60
   wssReportInterval.value = server?.wss_report_interval || 2
@@ -2115,6 +2119,7 @@ const getCustomInstallCommand = () => buildCustomInstallCommand({
   ghProxy: installGhProxy.value,
   version: installVersion.value,
   instance: installInstance.value,
+  pingSource: pingSource.value,
   autoUpdate: autoUpdate.value,
   serverId: copyServerId.value,
   secret: apiSecret.value,
