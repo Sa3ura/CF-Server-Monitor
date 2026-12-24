@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import worker from '../src/index.js';
@@ -218,4 +220,87 @@ test('check commands append -schedule / -unschedule only for preset values', () 
   assert.match(buildRouteCheckCommand({ ...base, ghProxy: 'https://ghfast.top/', schedule: 'weekly' }), / -ghproxy='https:\/\/ghfast\.top\/' -schedule=weekly$/);
   assert.match(buildRouteCheckCommand({ ...base, schedule: 'off' }), / -unschedule$/);
   assert.doesNotMatch(buildRouteCheckCommand(base), /schedule/);
+});
+
+test('Gemini detects both app variants, rejects inconclusive responses and isolates IP stacks', () => {
+  const gitBash = 'C:/Program Files/Git/bin/bash.exe';
+  const bash = process.platform === 'win32' && existsSync(gitBash) ? gitBash : 'bash';
+  const script = readFileSync(new URL('../public/unlock-check.sh', import.meta.url), 'utf8')
+    .replace(/\r\n/g, '\n')
+    .replace(/^SERVICES="(.*)"$/m, (_, services) =>
+      `SERVICES="${services.split(' ').filter(s => ['youtube', 'gemini'].includes(s)).join(' ')}"`);
+  // Exercise the real dual-stack loop without making network requests.
+  const mock = String.raw`
+curl() {
+  local stack="$1" out="" url=""
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      -o) shift; out="$1" ;;
+      https://*) url="$1" ;;
+    esac
+    shift
+  done
+  case "$url" in
+    https://www.cloudflare.com/*) return 0 ;;
+    https://www.youtube.com/*)
+      if [ "$stack" = -4 ]; then
+        printf '%s' "$YT4" > "$out"
+        echo "$YT_CODE4 $url"
+        return "$YT_EXIT4"
+      else
+        printf '%s' "$YT6" > "$out"
+      fi
+      echo "200 $url"
+      return 0 ;;
+    https://gemini.google.com/*) ;;
+    *) return 1 ;;
+  esac
+  if [ -e "$out" ]; then echo "stale response" >&2; return 1; fi
+  if [ "$stack" = -4 ]; then
+    printf '%s' "$BODY4" > "$out"
+    echo "200 $url"
+  else
+    printf '%s' "$BODY6" > "$out"
+    echo "$META6"
+    return "$EXIT6"
+  fi
+}
+`;
+  const app = '/_/BardChatUi/ <chat-app-orchestrator id="app-root">,2,1,200,"JPN"';
+  const full = '/_/BardChatUi/ <div id="gemini-full-app-root">,2,1,200,"USA"';
+  function check(body4, body6, expected4, expected6, {
+    meta = '200 https://gemini.google.com/app', exit = 0, yt4 = '', yt6 = '', ytCode4 = 200, ytExit4 = 0
+  } = {}) {
+    const result = spawnSync(bash, ['-s', '--', '-dry-run'], {
+      input: mock + script,
+      encoding: 'utf8',
+      env: {
+        ...process.env, BODY4: body4, BODY6: body6, META6: meta, EXIT6: String(exit),
+        YT4: yt4, YT6: yt6, YT_CODE4: String(ytCode4), YT_EXIT4: String(ytExit4)
+      }
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stderr);
+    const { v4, v6 } = JSON.parse(result.stdout.trim().split('\n').at(-1)).unlock;
+    assert.deepEqual([v4.gemini.s, v4.gemini.r], expected4);
+    assert.deepEqual([v6.gemini.s, v6.gemini.r], expected6);
+    if (ytCode4 !== 200 || ytExit4) assert.deepEqual(v4.youtube, { s: 'failed', r: '' });
+    if (expected4[1] === 'CHN' && yt4) assert.deepEqual(v4.youtube, { s: 'no', r: 'CN' });
+    if (expected6[1] === 'CHN' && yt6) assert.deepEqual(v6.youtube, { s: 'no', r: 'CN' });
+  }
+  const failed = ['failed', ''];
+  check(app, full, ['yes', 'JPN'], ['yes', 'USA']);
+  check(app, full, ['no', 'CHN'], ['yes', 'USA'], {
+    yt4: 'https://www.google.cn/', yt6: 'Premium is not available in your country "countryCode":"US"'
+  });
+  check(app, full + '45631641,null,true', ['yes', 'JPN'], ['no', 'CHN'], {
+    yt4: '"countryCode":"JP"', yt6: '"countryCode":"CN"'
+  });
+  check(app, full, ['yes', 'JPN'], ['yes', 'USA'], { yt4: 'www.google.cn', ytCode4: 429 });
+  check(app, full, ['yes', 'JPN'], ['yes', 'USA'], { yt4: '"countryCode":"CN"', ytExit4: 28 });
+  check(app.replace('JPN', 'CHN'), full.replace('USA', 'ZZZ'), ['no', 'CHN'], ['failed', 'ZZZ']);
+  check(app + '45631641,null,false', String.raw`45631641\":true`, ['no', 'JPN'], ['yes', '']);
+  check(',2,1,200,"JPN"', full, ['failed', 'JPN'], failed, { meta: '429 https://gemini.google.com/app' });
+  check(app + 'Gemini is not available in your region', full, ['no', 'JPN'], failed, { meta: '200 https://www.google.com/sorry/' });
+  check(app + 'id="captcha-form"', full, failed, failed, { exit: 28 });
 });
