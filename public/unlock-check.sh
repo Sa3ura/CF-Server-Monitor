@@ -15,11 +15,11 @@ UNSCHEDULE=0
 TIMEOUT="${UNLOCK_TIMEOUT:-10}"
 UA_BROWSER="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 DISNEY_API_KEY="ZGlzbmV5JmJyb3dzZXImMS4wLjA.Cu56AgSfBTDag5NiRA81oLHkDZfu5L3CKadnefEAY84"
-TMP_DIR=""
+TMP_ROOT=""
 
 cleanup() {
-  if [ -n "${TMP_DIR}" ] && [ -d "${TMP_DIR}" ]; then
-    rm -rf "${TMP_DIR}" >/dev/null 2>&1 || true
+  if [ -n "$TMP_ROOT" ] && [ -d "$TMP_ROOT" ]; then
+    rm -rf "$TMP_ROOT" >/dev/null 2>&1 || true
   fi
 }
 trap cleanup EXIT
@@ -185,7 +185,8 @@ handle_schedule() {
 # 解锁检测排在每天固定时刻（偏移 0 小时），回程检测偏移 3 小时，避免同时跑
 handle_schedule unlock 0 "$@"
 
-TMP_DIR="$(mktemp -d 2>/dev/null || mktemp -d -t cfsm-unlock)"
+TMP_ROOT="$(mktemp -d 2>/dev/null || mktemp -d -t cfsm-unlock)" || exit 1
+mkdir "$TMP_ROOT/v4" "$TMP_ROOT/v6" || exit 1
 
 # ---------- helpers ----------
 
@@ -194,7 +195,7 @@ TMP_DIR="$(mktemp -d 2>/dev/null || mktemp -d -t cfsm-unlock)"
 fetch() {
   local ipver="$1" out="$2"
   shift 2
-  curl "-${ipver}" -sL --max-time "$TIMEOUT" -A "$UA_BROWSER" -o "$out" -w '%{http_code} %{url_effective}' "$@" 2>/dev/null || true
+  curl "-${ipver}" -sL --max-time "$TIMEOUT" -A "$UA_BROWSER" -o "$out" -w '%{http_code} %{url_effective}' "$@" 2>/dev/null
 }
 
 upper() {
@@ -272,12 +273,18 @@ check_disney() {
 }
 
 check_youtube() {
-  local v="$1" res code region
-  res="$(fetch "$v" "$TMP_DIR/yt" -H 'Accept-Language: en' -b 'CONSENT=YES+cb.20220301-11-p0.en+FX+700' 'https://www.youtube.com/premium')"
-  code="${res%% *}"
-  if [ "$code" = "000" ]; then echo "failed"; return; fi
-  if grep -q 'www.google.cn' "$TMP_DIR/yt" 2>/dev/null; then echo "no CN"; return; fi
+  local v="$1" res region
+  if ! res="$(fetch "$v" "$TMP_DIR/yt" -H 'Accept-Language: en' -b 'CONSENT=YES+cb.20220301-11-p0.en+FX+700' 'https://www.youtube.com/premium')"; then
+    echo "failed"; return
+  fi
+  case "$res" in
+    "200 https://www.google.cn/"*) echo "no CN"; return ;;
+    "200 https://www.youtube.com/"*) ;;
+    *) echo "failed"; return ;;
+  esac
+  if grep -qF 'www.google.cn' "$TMP_DIR/yt" 2>/dev/null; then echo "no CN"; return; fi
   region="$(clean_region "$(grep -o '"countryCode":"[A-Za-z]*"' "$TMP_DIR/yt" 2>/dev/null | head -n1 | cut -d'"' -f4)")"
+  if [ "$region" = "CN" ]; then echo "no CN"; return; fi
   if grep -q 'Premium is not available in your country' "$TMP_DIR/yt" 2>/dev/null; then echo "no $region"; return; fi
   if grep -q 'purchaseButtonOverride\|Start trial' "$TMP_DIR/yt" 2>/dev/null || [ -n "$region" ]; then
     echo "yes $region"
@@ -319,17 +326,47 @@ check_claude() {
   esac
 }
 
+gemini_region_status() {
+  # 个人网页版支持范围 https://support.google.com/gemini/answer/13575153
+  # 中国大陆仅 Workspace。未识别的地区不推断为可用。
+  case "$1" in
+    AFG|BLR|CHN|CUB|IRN|PRK|RUS|SYR) echo no ;;
+    ABW|AGO|AIA|ALA|ALB|AND|ARE|ARG|ARM|ASM|ATA|ATF|ATG|AUS|AUT|AZE|\
+    BDI|BEL|BEN|BES|BFA|BGD|BGR|BHR|BHS|BIH|BLM|BLZ|BMU|BOL|BRA|BRB|BRN|BTN|BWA|\
+    CAF|CAN|CCK|CHE|CHL|CIV|CMR|COD|COG|COK|COL|COM|CPV|CRI|CUW|CXR|CYM|CYP|CZE|\
+    DEU|DJI|DMA|DNK|DOM|DZA|ECU|EGY|ERI|ESH|ESP|EST|ETH|FIN|FJI|FLK|FRA|FRO|FSM|\
+    GAB|GBR|GEO|GGY|GHA|GIB|GIN|GLP|GMB|GNB|GNQ|GRC|GRD|GRL|GTM|GUF|GUM|GUY|\
+    HKG|HMD|HND|HRV|HTI|HUN|IDN|IMN|IND|IOT|IRL|IRQ|ISL|ISR|ITA|JAM|JEY|JOR|JPN|\
+    KAZ|KEN|KGZ|KHM|KIR|KNA|KOR|KWT|LAO|LBN|LBR|LBY|LCA|LIE|LKA|LSO|LTU|LUX|LVA|\
+    MAC|MAF|MAR|MCO|MDA|MDG|MDV|MEX|MHL|MKD|MLI|MLT|MMR|MNE|MNG|MNP|MOZ|MRT|MSR|MTQ|MUS|MWI|MYS|MYT|\
+    NAM|NCL|NER|NFK|NGA|NIC|NIU|NLD|NOR|NPL|NRU|NZL|OMN|PAK|PAN|PCN|PER|PHL|PLW|PNG|POL|PRI|PRT|PRY|PSE|PYF|\
+    QAT|REU|ROU|RWA|SAU|SDN|SEN|SGP|SGS|SHN|SJM|SLB|SLE|SLV|SMR|SOM|SPM|SRB|SSD|STP|SUR|SVK|SVN|SWE|SWZ|SXM|SYC|\
+    TCA|TCD|TGO|THA|TJK|TKL|TKM|TLS|TON|TTO|TUN|TUR|TUV|TWN|TZA|UGA|UKR|UMI|URY|USA|UZB|\
+    VAT|VCT|VEN|VGB|VIR|VNM|VUT|WLF|WSM|XKX|YEM|ZAF|ZMB|ZWE) echo yes ;;
+    *) echo failed ;;
+  esac
+}
+
 check_gemini() {
-  local v="$1" res code region
-  res="$(fetch "$v" "$TMP_DIR/gm" -c "$TMP_DIR/gm.cookie" -b "$TMP_DIR/gm.cookie" 'https://gemini.google.com')"
-  code="${res%% *}"
-  if [ "$code" = "000" ] || printf '%s' "$res" | grep -q '/sorry/'; then echo "failed"; return; fi
+  local v="$1" res region
+  if ! res="$(fetch "$v" "$TMP_DIR/gm" -b '' 'https://gemini.google.com/app?hl=en')"; then
+    echo "failed"; return
+  fi
+  case "$res" in
+    "200 https://gemini.google.com/app"|"200 https://gemini.google.com/app?"*|"200 https://gemini.google.com/"|"200 https://gemini.google.com/?"*) ;;
+    *) echo "failed"; return ;;
+  esac
+  if [ ! -s "$TMP_DIR/gm" ]; then echo "failed"; return; fi
   region="$(clean_region "$(grep -o ',2,1,200,"[A-Z]\{3\}"' "$TMP_DIR/gm" 2>/dev/null | head -n1 | sed 's/.*"\([A-Z]*\)"/\1/')")"
-  # 可用性标记 45631641 的格式随前端版本变化，两种写法都兼容
-  if grep -q '45631641,null,true\|45631641\\":true' "$TMP_DIR/gm" 2>/dev/null; then
-    echo "yes $region"
-  elif grep -q '45631641,null,false\|45631641\\":false' "$TMP_DIR/gm" 2>/dev/null; then
+  # 优先使用明确的限制提示和旧版开关。新版无开关时仅估计网页地区可用性。
+  if grep -qiE 'unusual traffic from your computer network|id="captcha-form"' "$TMP_DIR/gm"; then
+    echo "failed"
+  elif grep -qiE '45631641(,null,|\\?":)false|Gemini (is not|isn.t|is currently not) (yet )?(available|supported) in your (country|region|location)' "$TMP_DIR/gm"; then
     echo "no $region"
+  elif grep -qE '45631641(,null,|\\?":)true' "$TMP_DIR/gm"; then
+    echo "yes $region"
+  elif grep -qE '<chat-app-orchestrator id="app-root"|<div id="gemini-full-app-root"' "$TMP_DIR/gm" && grep -qF '/_/BardChatUi/' "$TMP_DIR/gm"; then
+    echo "$(gemini_region_status "$region") $region"
   else
     echo "failed $region"
   fi
@@ -348,6 +385,7 @@ check_tiktok() {
   esac
 }
 
+# YouTube 先于 Gemini 检测，同一协议栈复用其送中判定。
 SERVICES="netflix disney youtube chatgpt claude gemini tiktok"
 
 service_label() {
@@ -383,12 +421,19 @@ fi
 
 STACK_JSON=""
 for v in $STACKS; do
+  TMP_DIR="$TMP_ROOT/v$v"
+  youtube_result=""
   echo "[*] IPv${v} unlock check..."
   ENTRIES=""
   for svc in $SERVICES; do
     # Disney+ 不支持 IPv6，直接跳过而不是报失败
     if [ "$svc" = "disney" ] && [ "$v" = "6" ]; then continue; fi
-    result="$("check_${svc}" "$v")"
+    if [ "$svc" = gemini ] && [ "$youtube_result" = "no CN" ]; then
+      result="no CHN"
+    else
+      result="$("check_${svc}" "$v")"
+    fi
+    if [ "$svc" = youtube ]; then youtube_result="$result"; fi
     status="${result%% *}"
     region=""
     if [ "$result" != "$status" ]; then region="${result#* }"; fi
