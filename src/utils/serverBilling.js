@@ -159,8 +159,9 @@ export function detectBillingCycle(value) {
   const raw = String(value || '').trim().toLowerCase();
   if (!raw) return '';
 
-  if (/30\s*(d|day|days)|30天|30日/i.test(raw)) return 'thirty_days';
-  if (/周|週|星期|week|weekly|wk\b|7\s*(d|day|days)|7天/i.test(raw)) return 'week';
+  // 天数和英文单位都要完整匹配，避免把 17 天、7 DKK 或 30 dollars 识别为账期。
+  if (/(?:^|[^\d.,])30\s*(?:天|日|(?:d|days?)\b)/.test(raw)) return 'thirty_days';
+  if (/周|週|星期|\b1?(?:week(?:ly)?|wk)\b|(?:^|[^\d.,])7\s*(?:天|日|(?:d|days?)\b)/.test(raw)) return 'week';
   if (/五年|5\s*(y|yr|yrs|year|years)/i.test(raw)) return 'five_years';
   if (/四年|4\s*(y|yr|yrs|year|years)/i.test(raw)) return 'four_years';
   if (/三年|3\s*(y|yr|yrs|year|years)/i.test(raw)) return 'three_years';
