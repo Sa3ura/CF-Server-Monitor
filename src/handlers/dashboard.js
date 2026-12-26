@@ -2,6 +2,7 @@ import { checkAuth, hasAppPasswordAccess, simpleAuthResponse } from '../middlewa
 import { getDashboardLatencyHistory, getLatestMetrics, getLatestMetricsForAllServers } from '../database/schema.js';
 import { getAllServers, getServerDetail } from '../utils/cache.js';
 import { mergeMetricsIntoServer, coerceNumericMetricFields } from '../utils/metrics.js';
+import { stripLegacyOutboundRoutes } from '../utils/routeType.js';
 import { normalizeLongHistoryPoints } from '../utils/settings.js';
 import { createSuccessResponse, createBadRequestResponse, createNotFoundResponse } from '../utils/errors.js';
 import {
@@ -57,7 +58,7 @@ function normalizePublicIpFields(item, ensureFields = true) {
 
 // includeUnlock：解锁检测结果默认只给登录用户 / App 口令，开启 show_unlock 后才对匿名访客公开
 function withoutPrivateServerFields(server, { includeUnlock = false } = {}) {
-  const item = { ...server };
+  const item = stripLegacyOutboundRoutes({ ...server });
   if (!includeUnlock) delete item.unlock_meta;
   delete item.bandwidth;
   delete item.note;
@@ -70,7 +71,6 @@ function withoutPrivateServerFields(server, { includeUnlock = false } = {}) {
   delete item.ddns_domain;
   delete item.ddns_record_type;
   delete item.ip_change_notify_disabled;
-  delete item.route_go_schedule_disabled;
   return normalizePublicIpFields(item);
 }
 

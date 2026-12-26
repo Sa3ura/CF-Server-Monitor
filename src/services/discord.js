@@ -111,14 +111,6 @@ const PING_PROBE_DEFS = Object.freeze([
   { key: 'node_4', pingField: 'ping_node_4', lossField: 'loss_node_4', nameKey: 'node_4_name', fallback: 'Node 4' }
 ]);
 
-function getDiscordRouteDirectionLabels(settings = {}) {
-  const labels = getNotificationMessages(settings)?.discord || {};
-  return {
-    go: labels.routeGoShort || 'Out ',
-    back: labels.routeBackShort || 'Ret '
-  };
-}
-
 function getDiscordRouteLabels(settings = {}) {
   return {
     ct: String(settings?.custom_ct_name || '').trim() || 'CT',
@@ -677,7 +669,6 @@ export function buildStatusCommandEmbed(servers = [], latestMetricsMap = new Map
   const siteTitle = String(settings?.site_title || '').trim();
   const customTemplate = String(settings?.discord_status_template || '').trim();
   const routeLabels = getDiscordRouteLabels(settings);
-  const routeDirectionLabels = getDiscordRouteDirectionLabels(settings);
 
   let onlineCount = 0;
   let offlineCount = 0;
@@ -727,10 +718,7 @@ export function buildStatusCommandEmbed(servers = [], latestMetricsMap = new Map
     const routeCt = normalizeRouteLabel(merged.route_ct);
     const routeCu = normalizeRouteLabel(merged.route_cu);
     const routeCm = normalizeRouteLabel(merged.route_cm);
-    const routeGoCt = normalizeRouteLabel(merged.route_go_ct);
-    const routeGoCu = normalizeRouteLabel(merged.route_go_cu);
-    const routeGoCm = normalizeRouteLabel(merged.route_go_cm);
-    const routesSummary = formatRouteSummary(merged, routeLabels, { directionLabels: routeDirectionLabels });
+    const routesSummary = formatRouteSummary(merged, routeLabels);
     const routesSuffix = routesSummary ? `\n-# 🛤️ ${routesSummary}` : '';
     const defaultDetail = isOnline
       ? `\`CPU\` ${cpuBar} **${cpu}%**${getInlineLoadBadge(cpuNum)}\n\`RAM\` ${ramBar} **${ramPct}%**${getInlineLoadBadge(ramNum)}\n-# ↓${downShort} ↑${upShort} · ${uptimeShort}${routesSuffix}`
@@ -773,9 +761,6 @@ export function buildStatusCommandEmbed(servers = [], latestMetricsMap = new Map
         route_ct: routeCt,
         route_cu: routeCu,
         route_cm: routeCm,
-        route_go_ct: routeGoCt,
-        route_go_cu: routeGoCu,
-        route_go_cm: routeGoCm,
         routes: routesSummary,
         detail: defaultDetail
       }
@@ -949,7 +934,7 @@ function extractActiveProbes(merged = {}, settings = {}) {
     const label = String(settings?.[def.nameKey] || '').trim() || def.fallback;
     const isThreeNet = def.key === 'ct' || def.key === 'cu' || def.key === 'cm';
     const routeType = isThreeNet
-      ? (getServerRouteEntry(merged, def.key, getDiscordRouteDirectionLabels(settings))?.value || '')
+      ? (getServerRouteEntry(merged, def.key)?.value || '')
       : '';
     probes.push({
       label,
@@ -1105,8 +1090,7 @@ export function buildNodeDetailEmbed(server, latestMetricsMap = new Map(), realt
 
   // Three-network routes
   const routesFormatted = formatRouteSummary(merged, getDiscordRouteLabels(settings), {
-    codeStyle: true,
-    directionLabels: getDiscordRouteDirectionLabels(settings)
+    codeStyle: true
   });
   if (routesFormatted) {
     fields.push({

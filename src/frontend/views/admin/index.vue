@@ -118,8 +118,6 @@
           :selected-api-index="selectedApiIndex"
           :latest-agent-version="latestAgentVersion"
           :cache-refreshing="cacheRefreshing"
-          :route-go-progress="routeGoBatchProgress"
-          :route-go-detecting="routeGoDetecting"
           :copied-server-id="copiedServerId"
           :copied-note-server-id="copiedNoteServerId"
           :copied-spec-key="copiedSpecKey"
@@ -127,7 +125,6 @@
           @auto-discovery-cmd="openAutoDiscoveryModal"
           @batch-edit="openBatchEditModal"
           @batch-delete="batchDelete"
-          @batch-route-go="batchDetectRouteGo"
           @toggle-select-all="toggleSelectAll"
           @refresh-cache="refreshServersCache"
           @select-all="handleSelectAll"
@@ -200,13 +197,9 @@
         v-model:edit-form="editForm"
         :current-server-name="currentServerName"
         :settings="settings"
-        :route-go-detecting="routeGoDetecting"
-        :route-go-status="routeGoStatus"
-        :route-go-status-error="routeGoStatusError"
         @save="saveEdit"
         @close="closeEditModal"
         @toggle-auto-update="handleAutoUpdateToggle"
-        @detect-route-go="detectRouteGoForEdit"
       />
 
       <BatchEditServersModal
@@ -665,7 +658,6 @@ import { applyMikusThemeOptions } from '../../utils/themeOptions.js'
 import { FRONTEND_WS_TIMEOUT_MINUTES_MAX, HISTORY, STORAGE } from '../../utils/constants.js'
 import { usePasswordVisibility } from '../../composables/usePasswordVisibility'
 import { useTurnstile } from './composables/useTurnstile'
-import { getRouteGoErrorCode, useRouteGoDetection } from './composables/useRouteGoDetection'
 import { detectBillingCycle, detectCurrencySymbol, normalizeBillingCycle, normalizeCurrency, normalizePrice, renewExpireDateIfNeeded } from '../../utils/server.js'
 
 const trans = useTranslation()
@@ -1088,8 +1080,6 @@ const settings = ref({
   turnstile_secret_key: '',
   cloudflare_account_id: '',
   cloudflare_token: '',
-  globalping_token: '',
-  route_go_schedule: '',
   jwt_secret: '',
   username: '',
   password_configured: false,
@@ -1133,7 +1123,7 @@ const toggleAdminPasswordChange = () => {
 }
 
 const { visibility: passwordVisible, toggle: togglePassword } = usePasswordVisibility([
-  'login', 'tgBotToken', 'tgChatId', 'discordBotToken', 'notificationWebhookUrl', 'smtpPassword', 'turnstileSecret', 'cloudflareToken', 'globalpingToken', 'jwtSecret', 'ua', 'appPassword', 'password', 'confirmPassword'
+  'login', 'tgBotToken', 'tgChatId', 'discordBotToken', 'notificationWebhookUrl', 'smtpPassword', 'turnstileSecret', 'cloudflareToken', 'jwtSecret', 'ua', 'appPassword', 'password', 'confirmPassword'
 ])
 
 const {
@@ -1210,17 +1200,12 @@ const editForm = ref({
   is_hidden: false,
   offline_notify_disabled: false,
   ip_change_notify_disabled: false,
-  route_go_schedule_disabled: false,
   ddns_enabled: false,
   ddns_domain: '',
   ddns_record_type: 'AUTO',
   route_ct: '',
   route_cu: '',
   route_cm: '',
-  route_go_ct: '',
-  route_go_cu: '',
-  route_go_cm: '',
-  route_go_meta: '',
   // 只读展示：解锁检测结果由节点脚本上报，编辑时不提交
   unlock_meta: ''
 })
@@ -1255,16 +1240,12 @@ const createBatchEditDefaults = () => ({
   is_hidden: false,
   offline_notify_disabled: false,
   ip_change_notify_disabled: false,
-  route_go_schedule_disabled: false,
   ddns_enabled: false,
   ddns_domain: '',
   ddns_record_type: 'AUTO',
   route_ct: '',
   route_cu: '',
-  route_cm: '',
-  route_go_ct: '',
-  route_go_cu: '',
-  route_go_cm: ''
+  route_cm: ''
 })
 
 const batchEditForm = ref(createBatchEditDefaults())
@@ -1677,8 +1658,6 @@ const loadSettings = async () => {
         turnstile_secret_key: settingsData.turnstile_secret_key || '',
         cloudflare_account_id: settingsData.cloudflare_account_id || '',
         cloudflare_token: settingsData.cloudflare_token || '',
-        globalping_token: settingsData.globalping_token || '',
-        route_go_schedule: settingsData.route_go_schedule || '',
         jwt_secret: '',
         username: settingsData.username || '',
         password_configured: settingsData.password_configured === true,
@@ -1910,8 +1889,6 @@ const saveSettings = async () => {
       turnstile_secret_key: settings.value.turnstile_secret_key,
       cloudflare_account_id: settings.value.cloudflare_account_id,
       cloudflare_token: settings.value.cloudflare_token,
-      globalping_token: settings.value.globalping_token,
-      route_go_schedule: settings.value.route_go_schedule || '',
       username: settings.value.username,
       custom_ct: pingNodeValidation.values.custom_ct,
       custom_cu: pingNodeValidation.values.custom_cu,
@@ -2294,7 +2271,6 @@ const createEditFormFromServer = (server) => ({
     is_hidden: server.is_hidden === '1',
     offline_notify_disabled: server.offline_notify_disabled === '1',
     ip_change_notify_disabled: server.ip_change_notify_disabled === '1' || server.ip_change_notify_disabled === 1 || server.ip_change_notify_disabled === true,
-    route_go_schedule_disabled: server.route_go_schedule_disabled === '1' || server.route_go_schedule_disabled === 1 || server.route_go_schedule_disabled === true,
     ddns_enabled: server.ddns_enabled === '1' || server.ddns_enabled === 1 || server.ddns_enabled === true,
     ddns_domain: server.ddns_domain || '',
     ddns_record_type: ['A', 'AAAA', 'AUTO'].includes(String(server.ddns_record_type || '').toUpperCase())
@@ -2303,101 +2279,18 @@ const createEditFormFromServer = (server) => ({
     route_ct: server.route_ct || '',
     route_cu: server.route_cu || '',
     route_cm: server.route_cm || '',
-    route_go_ct: server.route_go_ct || '',
-    route_go_cu: server.route_go_cu || '',
-    route_go_cm: server.route_go_cm || '',
-    route_go_meta: server.route_go_meta || '',
     unlock_meta: server.unlock_meta || ''
 })
 
 const openEditModal = (server) => {
   editForm.value = createEditFormFromServer(server)
   currentServerName.value = server.name || ''
-  resetRouteGoStatus()
   showEditModal.value = true
 }
 
 const closeEditModal = () => {
   cancelAutoUpdateWarning()
   showEditModal.value = false
-}
-
-// ---- 去程检测（Globalping 国内三网探针） ----
-const ROUTE_GO_CARRIERS = ['ct', 'cu', 'cm']
-const { detecting: routeGoDetecting, detect: detectRouteGo } = useRouteGoDetection(adminApiForSite)
-const routeGoStatus = ref('')
-const routeGoStatusError = ref(false)
-const routeGoBatchProgress = ref('')
-
-const resetRouteGoStatus = () => {
-  routeGoStatus.value = ''
-  routeGoStatusError.value = false
-}
-
-const getRouteGoCarrierLabel = (key) => (
-  settings.value[`custom_${key}_name`] || { ct: trans.value.customCt, cu: trans.value.customCu, cm: trans.value.customCm }[key] || key.toUpperCase()
-)
-
-const formatRouteGoOutcome = (outcome) => ROUTE_GO_CARRIERS.map((key) => {
-  const label = getRouteGoCarrierLabel(key)
-  const result = outcome.results?.[key]
-  if (result?.route) return `${label} ${result.route}`
-  if (outcome.errors?.[key]) return `${label} ${getMessage(outcome.errors[key])}`
-  if (result?.status === 'failed') return `${label} ${trans.value.routeGoFailed || 'failed'}`
-  if (result) return `${label} ${trans.value.routeGoUnclassified || 'unclassified'}`
-  return ''
-}).filter(Boolean).join(' · ')
-
-const detectRouteGoForEdit = async () => {
-  const id = editForm.value.id
-  if (!id || routeGoDetecting.value) return
-  routeGoStatusError.value = false
-  routeGoStatus.value = trans.value.routeGoDetectingTip || ''
-  try {
-    const outcome = await detectRouteGo(id)
-    // 只覆盖本次识别成功的运营商，保留其余手动填写的值
-    if (editForm.value.id === id) {
-      for (const key of ROUTE_GO_CARRIERS) {
-        const route = outcome.results?.[key]?.route
-        if (route) editForm.value[`route_go_${key}`] = route
-      }
-      if (outcome.meta) editForm.value.route_go_meta = outcome.meta
-    }
-    routeGoStatus.value = formatRouteGoOutcome(outcome)
-    loadServers()
-  } catch (e) {
-    routeGoStatusError.value = true
-    routeGoStatus.value = getMessage(getRouteGoErrorCode(e))
-  }
-}
-
-const batchDetectRouteGo = async () => {
-  if (routeGoDetecting.value) return
-  const selected = getSelectedServerRows()
-  if (selected.length === 0) {
-    alertMessage.value = trans.value.routeGoSelectServers || trans.value.selectServers
-    return
-  }
-  const lines = []
-  try {
-    for (let index = 0; index < selected.length; index++) {
-      const server = selected[index]
-      routeGoBatchProgress.value = `${index + 1}/${selected.length}`
-      try {
-        const outcome = await detectRouteGo(server.id)
-        lines.push(`${server.name}: ${formatRouteGoOutcome(outcome)}`)
-      } catch (e) {
-        const code = getRouteGoErrorCode(e)
-        lines.push(`${server.name}: ${getMessage(code)}`)
-        // 触发限流后后续节点也会失败，直接停止
-        if (code === 'globalpingRateLimited') break
-      }
-    }
-  } finally {
-    routeGoBatchProgress.value = ''
-  }
-  saveResult.value = { success: true, message: lines.join('\n') }
-  await loadServers()
 }
 
 const handleAutoUpdateToggle = (nextValue) => {
@@ -2474,7 +2367,6 @@ const buildEditPayloadFromForm = (form) => {
       is_hidden: form.is_hidden ? '1' : '0',
       offline_notify_disabled: form.offline_notify_disabled ? '1' : '0',
       ip_change_notify_disabled: form.ip_change_notify_disabled ? '1' : '0',
-      route_go_schedule_disabled: form.route_go_schedule_disabled ? '1' : '0',
       ddns_enabled: form.ddns_enabled ? '1' : '0',
       ddns_domain: String(form.ddns_domain || '').trim().toLowerCase(),
       ddns_record_type: ['A', 'AAAA', 'AUTO'].includes(String(form.ddns_record_type || '').toUpperCase())
@@ -2482,10 +2374,7 @@ const buildEditPayloadFromForm = (form) => {
         : 'AUTO',
       route_ct: form.route_ct || '',
       route_cu: form.route_cu || '',
-      route_cm: form.route_cm || '',
-      route_go_ct: form.route_go_ct || '',
-      route_go_cu: form.route_go_cu || '',
-      route_go_cm: form.route_go_cm || ''
+      route_cm: form.route_cm || ''
     },
     normalized: {
       price: normalizedPrice,
@@ -2565,7 +2454,6 @@ const saveEdit = async () => {
     is_hidden: editForm.value.is_hidden ? '1' : '0',
     offline_notify_disabled: editForm.value.offline_notify_disabled ? '1' : '0',
     ip_change_notify_disabled: editForm.value.ip_change_notify_disabled ? '1' : '0',
-    route_go_schedule_disabled: editForm.value.route_go_schedule_disabled ? '1' : '0',
     ddns_enabled: editForm.value.ddns_enabled ? '1' : '0',
     ddns_domain: ddnsDomain,
     ddns_record_type: ['A', 'AAAA', 'AUTO'].includes(String(editForm.value.ddns_record_type || '').toUpperCase())
@@ -2573,10 +2461,7 @@ const saveEdit = async () => {
       : 'AUTO',
     route_ct: editForm.value.route_ct || '',
     route_cu: editForm.value.route_cu || '',
-    route_cm: editForm.value.route_cm || '',
-    route_go_ct: editForm.value.route_go_ct || '',
-    route_go_cu: editForm.value.route_go_cu || '',
-    route_go_cm: editForm.value.route_go_cm || ''
+    route_cm: editForm.value.route_cm || ''
   }
 
   try {

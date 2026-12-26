@@ -1,7 +1,7 @@
 import { buildAuthCookie, buildClearAuthCookie, buildUaCookie, buildClearUaCookie, checkAuth, simpleAuthResponse, validateCredentials, generateToken, hasAppPasswordAccess } from '../middleware/auth.js';
 import { getLatestMetricsForAllServers } from '../database/schema.js';
 import { getAllServers, clearServersListCache } from '../utils/cache.js';
-import { clearAppearanceSettingsCache, isValidThemeOptions, isWssReportConfigured, isWssReportEnabled, normalizeBooleanSetting, normalizeDefaultLanguage, normalizeDiscordBotToken, normalizeDiscordSnowflake, normalizeDiscordStatusTemplate, normalizeDisplayMode, normalizeExpireNotificationTime, normalizeExpireReminder, normalizeFrontendWsTimeoutMinutes, normalizeLongHistoryPoints, normalizeNotificationLanguage, normalizeNotificationTemplate, normalizeNotificationTimezone, normalizeNotificationWebhookBody, normalizeNotificationWebhookFormat, normalizeNotificationWebhookHeaders, normalizeNotificationWebhookMethod, normalizePreferredTheme, normalizeResourceAlertRules, normalizeRouteGoSchedule, normalizeTgNotify, normalizeWssReportHours, saveSiteOptions, saveAppearanceOptions, saveThemeOptions, validateAppPassword, validateUserAgent, SITE_FIELDS, APPEARANCE_FIELDS, IMPORTABLE_SITE_FIELDS, IMPORTABLE_APPEARANCE_FIELDS, loadSiteSettings, loadAppearanceOptions } from '../utils/settings.js';
+import { clearAppearanceSettingsCache, isValidThemeOptions, isWssReportConfigured, isWssReportEnabled, normalizeBooleanSetting, normalizeDefaultLanguage, normalizeDiscordBotToken, normalizeDiscordSnowflake, normalizeDiscordStatusTemplate, normalizeDisplayMode, normalizeExpireNotificationTime, normalizeExpireReminder, normalizeFrontendWsTimeoutMinutes, normalizeLongHistoryPoints, normalizeNotificationLanguage, normalizeNotificationTemplate, normalizeNotificationTimezone, normalizeNotificationWebhookBody, normalizeNotificationWebhookFormat, normalizeNotificationWebhookHeaders, normalizeNotificationWebhookMethod, normalizePreferredTheme, normalizeResourceAlertRules, normalizeTgNotify, normalizeWssReportHours, saveSiteOptions, saveAppearanceOptions, saveThemeOptions, validateAppPassword, validateUserAgent, SITE_FIELDS, APPEARANCE_FIELDS, IMPORTABLE_SITE_FIELDS, IMPORTABLE_APPEARANCE_FIELDS, loadSiteSettings, loadAppearanceOptions } from '../utils/settings.js';
 import { mergeMetricsIntoServer } from '../utils/metrics.js';
 import { normalizePctOrNull } from '../utils/traffic.js';
 import { verifyTurnstileToken, hashPassword } from '../utils/common.js';
@@ -10,7 +10,7 @@ import { addServerColumns } from '../database/updateDatabase.js';
 import { clearResourceAlertState, isSmtpNotificationTarget, sendNotification } from '../services/notification.js';
 import { isDiscordBotEnabled, syncDiscordSlashCommands, validateDiscordBotTarget } from '../services/discord.js';
 import { isValidDdnsDomain, normalizeDdnsDomain, normalizeDdnsRecordType } from '../services/ipMonitor.js';
-import { normalizeRouteLabel } from '../utils/routeType.js';
+import { normalizeRouteLabel, stripLegacyOutboundRoutes } from '../utils/routeType.js';
 import { serializeUnlockMeta } from '../utils/unlock.js';
 import { getNotificationMessages } from '../services/notificationMessages.js';
 import { HISTORY_PARTITION_PICK_SQL, insertServerWithPartition } from '../database/indexOptimization.js';
@@ -19,8 +19,6 @@ import { scheduleAgentConfigChanged, scheduleAgentReportModeChanged } from '../u
 import { detectBillingCycle, detectCurrencySymbol, normalizeBillingCycle, normalizeCurrency, normalizePrice, renewExpireDateIfNeeded } from '../utils/serverBilling.js';
 import { THEME_PREVIEW_AUTH_TTL_SECONDS } from '../utils/config.js';
 import { handlePasskeyAction } from './passkey.js';
-import { handleRouteGoPollAction, handleRouteGoStartAction } from './routeGo.js';
-import { normalizeGlobalpingToken } from '../services/globalping.js';
 
 const PING_NODE_FIELDS = ['custom_ct', 'custom_cu', 'custom_cm', 'custom_bd', 'node_1', 'node_2', 'node_3', 'node_4'];
 const THEME_PREVIEW_AUTH_COOKIE = 'cfsm_theme_preview_auth';
@@ -40,8 +38,8 @@ const IMPORT_SERVER_SQL = `
     currency, expire_date,
     traffic_limit, traffic_calc_type, "interface", reset_day, collect_interval, report_interval, wss_report_interval, connection_mode, ping_mode,
     auto_update, custom_ct, custom_cu, custom_cm, custom_bd, node_1, node_2, node_3, node_4, rx_correction, tx_correction,
-    offline_notify_disabled, ip_change_notify_disabled, is_hidden, sort_order, history_partition_id, timestamp, traffic_alert_percent, ddns_enabled, ddns_domain, ddns_record_type, route_ct, route_cu, route_cm, route_go_ct, route_go_cu, route_go_cm, route_go_meta, unlock_meta, route_go_schedule_disabled)
-  SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, pid, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+    offline_notify_disabled, ip_change_notify_disabled, is_hidden, sort_order, history_partition_id, timestamp, traffic_alert_percent, ddns_enabled, ddns_domain, ddns_record_type, route_ct, route_cu, route_cm, unlock_meta)
+  SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, pid, ?, ?, ?, ?, ?, ?, ?, ?, ?
   FROM next
   WHERE pid IS NOT NULL
 `;
@@ -143,18 +141,6 @@ function normalizePingNodeFields(source, fields = PING_NODE_FIELDS) {
     values[field] = source[field] === 0 || source[field] === '0' ? '0' : result.value;
   }
   return { valid: true, values };
-}
-
-// 去程探针元数据只是展示用的 JSON，导入时校验格式并限制长度，异常值直接丢弃。
-function normalizeImportedRouteGoMeta(value) {
-  const text = String(value ?? '').trim();
-  if (!text || text.length > 2048) return '';
-  try {
-    const parsed = JSON.parse(text);
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? JSON.stringify(parsed) : '';
-  } catch {
-    return '';
-  }
 }
 
 function normalizeImportedPingNodeValue(value) {
@@ -685,7 +671,7 @@ async function handleListAction({ env, data }) {
 
   const serversWithStatus = servers.map(server => {
     const latestMetrics = latestMetricsMap.get(server.id);
-    const item = { ...server, region_override: server.region || '' };
+    const item = stripLegacyOutboundRoutes({ ...server, region_override: server.region || '' });
     let isOnline = false;
 
     if (latestMetrics) {
@@ -861,9 +847,7 @@ const AUTHENTICATED_ADMIN_ACTION_HANDLERS = {
   list: handleListAction,
   d1_usage: handleD1UsageAction,
   send_test_notification: handleSendTestNotificationAction,
-  sync_discord_commands: handleSyncDiscordCommandsAction,
-  route_go_start: handleRouteGoStartAction,
-  route_go_poll: handleRouteGoPollAction
+  sync_discord_commands: handleSyncDiscordCommandsAction
 };
 
 // 导出时只取与部署无关的站点/外观字段，避免把凭据和环境绑定配置写进备份文件。
@@ -1159,10 +1143,6 @@ export async function handleAdminAPI(request, env, sys, loadFullSettings = null,
             siteOptions[field] = normalizedUserAgent;
           } else if (field === 'app_password') {
             siteOptions[field] = normalizedAppPassword;
-          } else if (field === 'globalping_token') {
-            siteOptions[field] = normalizeGlobalpingToken(settings[field]);
-          } else if (field === 'route_go_schedule') {
-            siteOptions[field] = normalizeRouteGoSchedule(settings[field]);
           } else {
             siteOptions[field] = settings[field];
           }
@@ -1268,7 +1248,7 @@ export async function handleAdminAPI(request, env, sys, loadFullSettings = null,
       });
     }
     else if (data.action === 'edit') {
-      const { id, name, server_group, region, tags, note, price, billing_cycle, auto_renewal, currency, expire_date, traffic_limit, traffic_calc_type, traffic_alert_percent, interface: networkInterfaceInput, reset_day, collect_interval, report_interval, wss_report_interval, connection_mode, ping_mode, auto_update, custom_ct, custom_cu, custom_cm, custom_bd, node_1, node_2, node_3, node_4, rx_correction, tx_correction, offline_notify_disabled, ip_change_notify_disabled, is_hidden, ddns_enabled, ddns_domain, ddns_record_type, route_ct, route_cu, route_cm, route_go_ct, route_go_cu, route_go_cm, route_go_schedule_disabled } = data;
+      const { id, name, server_group, region, tags, note, price, billing_cycle, auto_renewal, currency, expire_date, traffic_limit, traffic_calc_type, traffic_alert_percent, interface: networkInterfaceInput, reset_day, collect_interval, report_interval, wss_report_interval, connection_mode, ping_mode, auto_update, custom_ct, custom_cu, custom_cm, custom_bd, node_1, node_2, node_3, node_4, rx_correction, tx_correction, offline_notify_disabled, ip_change_notify_disabled, is_hidden, ddns_enabled, ddns_domain, ddns_record_type, route_ct, route_cu, route_cm } = data;
       if (!id || !isValidUUID(id)) {
         return createBadRequestResponse('invalidServerId');
       }
@@ -1331,7 +1311,7 @@ export async function handleAdminAPI(request, env, sys, loadFullSettings = null,
       
       const runEdit = () => env.DB.prepare(`
         UPDATE servers
-        SET name = ?, server_group = ?, region = ?, tags = ?, note = ?, price = ?, billing_cycle = ?, auto_renewal = ?, currency = ?, expire_date = ?, traffic_limit = ?, traffic_calc_type = ?, "interface" = ?, reset_day = ?, collect_interval = ?, report_interval = ?, wss_report_interval = ?, connection_mode = ?, ping_mode = ?, auto_update = ?, custom_ct = ?, custom_cu = ?, custom_cm = ?, custom_bd = ?, node_1 = ?, node_2 = ?, node_3 = ?, node_4 = ?, rx_correction = ?, tx_correction = ?, offline_notify_disabled = ?, ip_change_notify_disabled = ?, is_hidden = ?, traffic_alert_percent = ?, ddns_enabled = ?, ddns_domain = ?, ddns_record_type = ?, route_ct = ?, route_cu = ?, route_cm = ?, route_go_ct = COALESCE(?, route_go_ct), route_go_cu = COALESCE(?, route_go_cu), route_go_cm = COALESCE(?, route_go_cm), route_go_schedule_disabled = COALESCE(?, route_go_schedule_disabled)
+        SET name = ?, server_group = ?, region = ?, tags = ?, note = ?, price = ?, billing_cycle = ?, auto_renewal = ?, currency = ?, expire_date = ?, traffic_limit = ?, traffic_calc_type = ?, "interface" = ?, reset_day = ?, collect_interval = ?, report_interval = ?, wss_report_interval = ?, connection_mode = ?, ping_mode = ?, auto_update = ?, custom_ct = ?, custom_cu = ?, custom_cm = ?, custom_bd = ?, node_1 = ?, node_2 = ?, node_3 = ?, node_4 = ?, rx_correction = ?, tx_correction = ?, offline_notify_disabled = ?, ip_change_notify_disabled = ?, is_hidden = ?, traffic_alert_percent = ?, ddns_enabled = ?, ddns_domain = ?, ddns_record_type = ?, route_ct = ?, route_cu = ?, route_cm = ?
         WHERE id = ?
       `).bind(
         name || '',
@@ -1374,18 +1354,13 @@ export async function handleAdminAPI(request, env, sys, loadFullSettings = null,
         normalizeRouteLabel(route_ct),
         normalizeRouteLabel(route_cu),
         normalizeRouteLabel(route_cm),
-        // 去程字段缺省时保留原值：旧版前端（如未重新构建的 GitHub Pages）编辑节点时不会带这些字段
-        route_go_ct === undefined ? null : normalizeRouteLabel(route_go_ct),
-        route_go_cu === undefined ? null : normalizeRouteLabel(route_go_cu),
-        route_go_cm === undefined ? null : normalizeRouteLabel(route_go_cm),
-        route_go_schedule_disabled === undefined ? null : normalizeBooleanFlag(route_go_schedule_disabled),
         id
       ).run();
       try {
         await runEdit();
       } catch (e) {
         if (!isMissingColumnError(e)) return handleServerMutationError(env.DB, e, 'serverUpdateFailed');
-        // 旧库缺少新加的列（如 route_go_schedule_disabled）：补列后自动重试一次，不用再点一次保存
+        // 旧库缺少新加的列：补列后自动重试一次，不用再点一次保存
         try {
           await addServerColumns(env.DB);
           await runEdit();
@@ -1429,7 +1404,7 @@ export async function handleAdminAPI(request, env, sys, loadFullSettings = null,
         // 顺序读取：settings 走缓存，真正的 D1 查询只有一次，没必要并发打同一连接。
         const servers = await env.DB.prepare('SELECT * FROM servers ORDER BY sort_order ASC').all();
         const exportedServers = (servers.results || []).map((server) => {
-          const item = { ...server };
+          const item = stripLegacyOutboundRoutes({ ...server });
           delete item.last_ipv4;
           delete item.last_ipv6;
           delete item.pending_ip;
@@ -1554,12 +1529,7 @@ export async function handleAdminAPI(request, env, sys, loadFullSettings = null,
             normalizeRouteLabel(server.route_ct),
             normalizeRouteLabel(server.route_cu),
             normalizeRouteLabel(server.route_cm),
-            normalizeRouteLabel(server.route_go_ct),
-            normalizeRouteLabel(server.route_go_cu),
-            normalizeRouteLabel(server.route_go_cm),
-            normalizeImportedRouteGoMeta(server.route_go_meta),
-            serializeUnlockMeta(server.unlock_meta),
-            normalizeBooleanFlag(server.route_go_schedule_disabled)
+            serializeUnlockMeta(server.unlock_meta)
           ]
         });
       }

@@ -11,6 +11,7 @@ import {
   IMPORTABLE_SITE_FIELDS,
   IMPORTABLE_APPEARANCE_FIELDS,
   SETTINGS_EXCLUDED_FIELDS,
+  loadSiteSettings,
   saveAppearanceOptions
 } from '../src/utils/settings.js';
 
@@ -114,6 +115,20 @@ async function readSetting(key) {
   const row = await db.prepare('SELECT value FROM settings WHERE key = ?').bind(key).first();
   return row ? JSON.parse(row.value) : null;
 }
+
+test('旧去程设置不会启用检测，后台不再接受发起和轮询操作', async () => {
+  await seedSettings({ jwt_secret: JWT_SECRET, route_go_schedule: 'daily' }, {});
+  const settings = await loadSiteSettings(db);
+  for (const field of ['route_go_schedule', 'globalping_token']) {
+    assert.equal(field in settings, false);
+    assert.equal(IMPORTABLE_SITE_FIELDS.includes(field), false);
+  }
+  for (const action of ['route_go_start', 'route_go_poll']) {
+    const { status, data } = await adminCall({ action });
+    assert.equal(status, 400);
+    assert.equal(data.error, 'unknownAction');
+  }
+});
 
 test('环境相关字段不在导入导出白名单内', () => {
   for (const field of [
@@ -256,12 +271,9 @@ test('大批量导入与批量删除使用分片 batch 且不遗漏记录', asyn
   const extensions = {
     ddns_enabled: '1', ddns_domain: 'bulk.example.com', ddns_record_type: 'AAAA',
     route_ct: 'CN2 GIA', route_cu: '9929', route_cm: 'CMIN2',
-    route_go_ct: '163', route_go_cu: '4837', route_go_cm: 'CMI',
-    route_go_meta: JSON.stringify({ ct: { city: 'Tokyo' } }),
-    unlock_meta: JSON.stringify({ at: 1730000000000, v4: { gemini: { s: 'yes', r: 'JPN' } } }),
-    route_go_schedule_disabled: '1'
+    unlock_meta: JSON.stringify({ at: 1730000000000, v4: { gemini: { s: 'yes', r: 'JPN' } } })
   };
-  Object.assign(servers[20], extensions);
+  Object.assign(servers[20], extensions, { route_go_ct: '163', route_go_schedule_disabled: '1' });
 
   const imported = await adminCall({ action: 'import_servers', servers });
   assert.equal(imported.status, 200);
@@ -269,6 +281,7 @@ test('大批量导入与批量删除使用分片 batch 且不遗漏记录', asyn
   assert.equal(imported.data.skipped, 0);
   const saved = await db.prepare('SELECT * FROM servers WHERE id = ?').bind(servers[20].id).first();
   for (const [key, value] of Object.entries(extensions)) assert.equal(saved[key], value, key);
+  assert.equal(Object.keys(saved).some(key => key.startsWith('route_go_')), false);
 
   const rows = await db.prepare('SELECT history_partition_id FROM servers').all();
   assert.equal(rows.results.length, 25);

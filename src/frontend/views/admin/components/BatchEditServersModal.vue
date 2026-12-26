@@ -152,15 +152,6 @@
               <option v-for="preset in ROUTE_PRESETS.cm" :key="preset" :value="preset" />
             </datalist>
           </BatchEditField>
-          <BatchEditField
-            v-for="key in ['ct', 'cu', 'cm']"
-            :key="`route_go_${key}`"
-            :enabled="enabled[`route_go_${key}`]"
-            :label="trans[{ ct: 'routeGoCt', cu: 'routeGoCu', cm: 'routeGoCm' }[key]] || `${key.toUpperCase()} Outbound`"
-            @toggle="toggleField(`route_go_${key}`, $event)"
-          >
-            <input type="text" v-model.trim="form[`route_go_${key}`]" class="form-input" :disabled="!enabled[`route_go_${key}`]" :list="`batch_route_${key}_presets`" maxlength="32" :placeholder="trans.routePlaceholder || 'CN2 GIA / 9929 / CMIN2'">
-          </BatchEditField>
         </div>
 
         <div class="batch-edit-section">
@@ -185,12 +176,6 @@
           </BatchEditField>
           <BatchEditField :enabled="enabled.ip_change_notify_disabled" :label="trans.disableIpChangeNotify" @toggle="toggleField('ip_change_notify_disabled', $event)">
             <select v-model="form.ip_change_notify_disabled" class="form-select" :disabled="!enabled.ip_change_notify_disabled">
-              <option :value="true">{{ trans.enabled }}</option>
-              <option :value="false">{{ trans.disabled }}</option>
-            </select>
-          </BatchEditField>
-          <BatchEditField :enabled="enabled.route_go_schedule_disabled" :label="trans.routeGoScheduleExclude" @toggle="toggleField('route_go_schedule_disabled', $event)">
-            <select v-model="form.route_go_schedule_disabled" class="form-select" :disabled="!enabled.route_go_schedule_disabled">
               <option :value="true">{{ trans.enabled }}</option>
               <option :value="false">{{ trans.disabled }}</option>
             </select>
