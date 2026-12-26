@@ -761,10 +761,6 @@ interface Server {
   route_ct?: string; // 三网回程线路（节点 → 国内），如 'CN2 GIA'；空字符串表示未设置
   route_cu?: string;
   route_cm?: string;
-  route_go_ct?: string; // 三网去程线路（国内 → 节点），由后台 Globalping 去程检测或手动填写
-  route_go_cu?: string;
-  route_go_cm?: string;
-  route_go_meta?: string; // 去程检测探针信息 JSON 字符串，见 API.md
   unlock_meta?: string; // 流媒体 / AI 解锁检测结果 JSON 字符串（见 API.md 1.2）；匿名访客仅在后台开启「公开显示解锁结果」时返回
   ping?: LatencyWindowPoint[]; // 仅 /api/servers 的列表项返回；三网详情关闭时为空数组
   loss?: LatencyWindowPoint[]; // 仅 /api/servers 的列表项返回；三网详情关闭时为空数组

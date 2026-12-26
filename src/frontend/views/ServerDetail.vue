@@ -113,7 +113,7 @@
           <span class="sysinfo-value detail-route-list">
             <span v-for="r in serverRoutes" :key="r.key" class="detail-route-item">
               <span class="detail-route-carrier">{{ r.label }}</span>
-              <span :class="['route-badge', 'route-tier-' + r.tier]" :title="r.title || undefined">{{ r.value }}</span>
+              <span :class="['route-badge', 'route-tier-' + r.tier]">{{ r.value }}</span>
             </span>
           </span>
         </div>
@@ -349,7 +349,7 @@
             <div class="ping-indicator">
               <span v-for="item in visiblePingStats" :key="item.field" :class="item.className">
                 {{ item.label }}
-                <span v-if="item.routeType" :class="['route-badge', 'route-badge-compact', 'route-tier-' + item.routeTier]" :title="item.routeTitle || undefined">{{ item.routeType }}</span>
+                <span v-if="item.routeType" :class="['route-badge', 'route-badge-compact', 'route-tier-' + item.routeTier]">{{ item.routeType }}</span>
                 <b>{{ item.value !== null ? item.value + 'ms' : 'Timeout' }}</b>
               </span>
             </div>
@@ -788,18 +788,13 @@ const avgLossRefs = {
   loss_node_4: avgLossNode4
 }
 
-const routeDirectionLabels = computed(() => ({
-  go: trans.value.routeGoShort || 'Out ',
-  back: trans.value.routeBackShort || 'Ret '
-}))
-
 const hasUnlockResults = computed(() => getUnlockRows(server.value?.unlock_meta).length > 0)
 
 const serverRoutes = computed(() => extractServerRoutes(server.value, {
   ct: pingLabel('ct'),
   cu: pingLabel('cu'),
   cm: pingLabel('cm')
-}, routeDirectionLabels.value))
+}))
 
 const visiblePingFields = computed(() => PING_FIELD_DEFS.filter(item => {
   const value = server.value[item.field]
@@ -809,13 +804,12 @@ const hasPingData = computed(() => visiblePingFields.value.length > 0)
 const visiblePingStats = computed(() => visiblePingFields.value.map(item => {
   const key = item.field.replace('ping_', '')
   const isThreeNet = key === 'ct' || key === 'cu' || key === 'cm'
-  const route = isThreeNet ? getServerRouteEntry(server.value, key, routeDirectionLabels.value) : null
+  const route = isThreeNet ? getServerRouteEntry(server.value, key) : null
   return {
     ...item,
     label: pingLabel(key),
     routeType: route?.value || '',
     routeTier: route?.tier || '',
-    routeTitle: route?.title || '',
     value: avgPingRefs[item.field].value
   }
 }))

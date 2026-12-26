@@ -449,14 +449,13 @@ export function useServerCardData(props) {
     ))
 
     const isThreeNet = def.key === 'ct' || def.key === 'cu' || def.key === 'cm'
-    const route = isThreeNet ? getServerRouteEntry(props.server, def.key, routeDirectionLabels.value) : null
+    const route = isThreeNet ? getServerRouteEntry(props.server, def.key) : null
 
     return {
       ...def,
       label,
       routeType: route?.value || '',
       routeTier: route?.tier || '',
-      routeTitle: route?.title || '',
       latestPing: getLatestSeriesValue(pingSeries, props.server[def.pingField]),
       averageLoss: getAverageSeriesValue(lossSeries, props.server[def.lossField]),
       title: hasMeasuredPoint ? '' : `${label} ${noSampleText.value}`,
@@ -478,17 +477,12 @@ export function useServerCardData(props) {
 
   const hasThreeNetDetails = computed(() => threeNetDetails.value.length > 0)
 
-  const routeDirectionLabels = computed(() => ({
-    go: trans.value.routeGoShort || 'Out ',
-    back: trans.value.routeBackShort || 'Ret '
-  }))
-
   const routeLabels = computed(() => ({
     ct: String(props.sysConfig?.custom_ct_name || trans.value.customCt || 'CT'),
     cu: String(props.sysConfig?.custom_cu_name || trans.value.customCu || 'CU'),
     cm: String(props.sysConfig?.custom_cm_name || trans.value.customCm || 'CM')
   }))
-  const routeList = computed(() => extractServerRoutes(props.server, routeLabels.value, routeDirectionLabels.value))
+  const routeList = computed(() => extractServerRoutes(props.server, routeLabels.value))
   const hasRouteData = computed(() => routeList.value.length > 0)
 
   const pingList = computed(() => [
@@ -502,12 +496,11 @@ export function useServerCardData(props) {
     { key: 'node_4', label: props.server.node_4_name || 'Node 4', value: props.server.ping_node_4, loss: props.server.loss_node_4 }
   ].filter(ping => !isPingDisabled(ping.value)).map(ping => {
     const isThreeNet = ping.key === 'ct' || ping.key === 'cu' || ping.key === 'cm'
-    const route = isThreeNet ? getServerRouteEntry(props.server, ping.key, routeDirectionLabels.value) : null
+    const route = isThreeNet ? getServerRouteEntry(props.server, ping.key) : null
     return {
       ...ping,
       routeType: route?.value || '',
-      routeTier: route?.tier || '',
-      routeTitle: route?.title || ''
+      routeTier: route?.tier || ''
     }
   }))
 

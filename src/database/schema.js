@@ -107,7 +107,6 @@ export async function initDatabase(db) {
           tx_correction REAL DEFAULT NULL,
           offline_notify_disabled TEXT DEFAULT '0',
           ip_change_notify_disabled TEXT DEFAULT '0',
-          route_go_schedule_disabled TEXT DEFAULT '0',
           is_hidden TEXT DEFAULT '0',
           sort_order INTEGER DEFAULT 0,
           history_partition_id INTEGER DEFAULT 0,
@@ -122,10 +121,6 @@ export async function initDatabase(db) {
           route_ct TEXT DEFAULT '',
           route_cu TEXT DEFAULT '',
           route_cm TEXT DEFAULT '',
-          route_go_ct TEXT DEFAULT '',
-          route_go_cu TEXT DEFAULT '',
-          route_go_cm TEXT DEFAULT '',
-          route_go_meta TEXT DEFAULT '',
           unlock_meta TEXT DEFAULT ''
         )
       `).run();

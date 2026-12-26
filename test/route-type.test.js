@@ -17,7 +17,8 @@ import {
   extractServerRoutes,
   formatRouteSummary,
   getRouteTier,
-  normalizeRouteLabel
+  normalizeRouteLabel,
+  stripLegacyOutboundRoutes
 } from '../src/utils/routeType.js';
 
 function makeRouteMockDb({
@@ -114,6 +115,17 @@ function makeRouteMockDb({
   };
 }
 
+test('legacy outbound columns are stripped without changing return routes or other metadata', () => {
+  const current = { route_ct: 'CN2 GIA', route_cu: '9929', route_cm: 'CMIN2', unlock_meta: '{}' };
+  const row = {
+    ...current, route_go_ct: '163', route_go_cu: '4837', route_go_cm: 'CMI',
+    route_go_meta: '{}', route_go_schedule_disabled: '1'
+  };
+  assert.equal(stripLegacyOutboundRoutes(row), row);
+  assert.deepEqual(row, current);
+  assert.deepEqual(stripLegacyOutboundRoutes(row), current);
+});
+
 test('routeType helpers normalize, classify tiers, extract summaries, and detect CT/CU/CM hops', () => {
   assert.equal(normalizeRouteLabel('  <b>CN2\nGIA</b>  '), 'bCN2 GIA/b');
   assert.equal(normalizeRouteLabel('  CN2   GIA  ').length, 7);
@@ -132,14 +144,20 @@ test('routeType helpers normalize, classify tiers, extract summaries, and detect
   const sampleServer = { route_ct: 'CN2 GIA', route_cu: '9929', route_cm: '  CMIN2  ' };
   const routes = extractServerRoutes(sampleServer, { ct: '电信', cu: '联通', cm: '移动' });
   assert.deepEqual(routes, [
-    { key: 'ct', field: 'route_ct', label: '电信', value: 'CN2 GIA', go: '', back: 'CN2 GIA', tier: 'premium', title: '' },
-    { key: 'cu', field: 'route_cu', label: '联通', value: '9929', go: '', back: '9929', tier: 'premium', title: '' },
-    { key: 'cm', field: 'route_cm', label: '移动', value: 'CMIN2', go: '', back: 'CMIN2', tier: 'premium', title: '' }
+    { key: 'ct', field: 'route_ct', label: '电信', value: 'CN2 GIA', tier: 'premium' },
+    { key: 'cu', field: 'route_cu', label: '联通', value: '9929', tier: 'premium' },
+    { key: 'cm', field: 'route_cm', label: '移动', value: 'CMIN2', tier: 'premium' }
   ]);
   assert.equal(
     formatRouteSummary(sampleServer, { ct: 'CT', cu: 'CU', cm: 'CM' }, { codeStyle: true }),
     'CT `CN2 GIA` · CU `9929` · CM `CMIN2`'
   );
+
+  // 历史数据或旧面板仍可能返回去程字段，不能影响回程标签、评级或通知。
+  const legacyServer = { ...sampleServer, route_go_ct: '163', route_go_meta: '{"ct":{"route":"163","city":"Tokyo"}}' };
+  assert.deepEqual(extractServerRoutes(legacyServer, { ct: '电信', cu: '联通', cm: '移动' }), routes);
+  assert.deepEqual(extractServerRoutes({ route_go_ct: '163' }), []);
+  assert.equal(formatRouteSummary({ route_go_ct: '163' }), '');
 
   // CT hop detection
   assert.equal(detectRouteTypeFromHops('ct', '4 59.43.138.1 AS4809 China Telecom'), 'CN2 GIA');
@@ -264,9 +282,8 @@ test('admin edit, export_servers, and public /api/server preserve three-network 
   }), env, sys);
   assert.equal(editRes.status, 200);
   assert.equal(db.editUpdates.length, 1);
-  // 请求未带去程字段（旧版前端）时以 NULL 绑定，SQL 用 COALESCE 保留原值
-  assert.match(db.editUpdates[0].sql, /route_go_ct = COALESCE\(\?, route_go_ct\)/);
-  assert.deepEqual(db.editUpdates[0].args.slice(-4, -1), [null, null, null]);
+  assert.doesNotMatch(db.editUpdates[0].sql, /route_go_/);
+  assert.deepEqual(db.editUpdates[0].args.slice(-4), ['CN2 GT', '4837', 'CMI', serverRow.id]);
   assert.equal(serverRow.route_ct, 'CN2 GT');
   assert.equal(serverRow.route_cu, '4837');
   assert.equal(serverRow.route_cm, 'CMI');
@@ -321,6 +338,7 @@ test('buildRouteCheckCommand formats quoted shell probe command and Discord Embe
   const server = {
     id: 'srv-route-1',
     name: 'HK-BGP',
+    route_go_ct: '163',
     region: 'hk',
     route_ct: 'CN2 GIA',
     route_cu: '9929',
