@@ -225,6 +225,7 @@ function parseThemeUrl(themeUrl) {
     themeUrl: normalized,
     ref,
     rawBase: `https://raw.githubusercontent.com/${encodedThemePath}`,
+    contentsBase: ['https://api.github.com/repos', owner, repo, 'contents', ...themePathParts.map(encodeURIComponent)].join('/'),
     cacheBase: `https://cfsm-theme-cache.local/${encodedThemePath}`
   };
 }
@@ -334,8 +335,87 @@ function stripBrowserCacheHeaders(response) {
   });
 }
 
-async function fetchWithCache(rawUrl, contentType, workerCacheUrl, workerCacheTtl = THEME_ASSET_CACHE_TTL_SECONDS) {
-  const cacheKey = new Request(workerCacheUrl || rawUrl, { method: 'GET' });
+const RAW_TIMEOUT_MS = 8000;
+const CONTENTS_TIMEOUT_MS = 5000;
+const CONTENTS_HOURLY_LIMIT = 50;
+const CONTENTS_BURST_LIMIT = 10;
+
+// 仅保存当前 Worker isolate 的时间戳，不跨请求共享响应流，也不为静态资源访问 D1。
+const contentsAttempts = [];
+let contentsBlockedUntil = 0;
+
+function reserveContentsRequest(now) {
+  if (now < contentsBlockedUntil) return 'cooldown';
+  while (contentsAttempts.length && contentsAttempts[0] <= now - 3600000) contentsAttempts.shift();
+  if (contentsAttempts.length >= CONTENTS_HOURLY_LIMIT) return 'hourly_limit';
+  if (contentsAttempts.length >= CONTENTS_BURST_LIMIT &&
+      contentsAttempts.at(-CONTENTS_BURST_LIMIT) > now - 10000) return 'burst_limit';
+  // 在下一次 await 前预扣，避免并发故障同时耗尽匿名配额。
+  contentsAttempts.push(now);
+  return '';
+}
+
+function observeContentsLimit({ status, headers }) {
+  const exhausted = headers.get('X-RateLimit-Remaining') === '0';
+  if (!exhausted && status !== 403 && status !== 429) return;
+  const now = Date.now();
+  const retry = Number(headers.get('Retry-After'));
+  const reset = exhausted ? Number(headers.get('X-RateLimit-Reset')) * 1000 : 0;
+  const until = Math.max(
+    Number.isFinite(retry) && retry > 0 ? now + retry * 1000 : 0,
+    Number.isFinite(reset) ? reset : 0
+  );
+  contentsBlockedUntil = Math.max(contentsBlockedUntil, until > now ? until : now + 60000);
+}
+
+// 超时限制到收到响应头，后续保持流式传输，避免大文件被定时器截断。
+async function requestThemeOrigin(url, timeoutMs, accept) {
+  const headers = { 'User-Agent': 'CFSM-Theme-Proxy' };
+  if (accept) headers.Accept = accept;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { headers, signal: controller.signal });
+  } catch {
+    return { error: controller.signal.aborted ? 'timeout' : 'network_error' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchThemeFile(theme, path) {
+  const raw = await requestThemeOrigin(`${theme.rawBase}/${path}`, RAW_TIMEOUT_MS);
+  if (!raw.error && raw.status < 500 && raw.status !== 429) return raw;
+  await raw.body?.cancel();
+
+  // 仅记录受控的状态与资源类别，不记录请求路径、Cookie、异常消息或响应正文。
+  const log = (fallback) => console.warn('[Theme] origin failure', {
+    file: path === 'index.html' ? 'index' : 'asset', raw: raw.status ?? raw.error, fallback
+  });
+  const blocked = reserveContentsRequest(Date.now());
+  if (blocked) {
+    log(blocked);
+  } else {
+    // 同一仓库、ref 和目录只回退一次。拒绝将目录列表、错误页或元数据当作脚本缓存。
+    const fallback = await requestThemeOrigin(
+      `${theme.contentsBase}/${path}?ref=${encodeURIComponent(theme.ref)}`,
+      CONTENTS_TIMEOUT_MS, 'application/vnd.github.raw+json'
+    );
+    if (fallback.headers) observeContentsLimit(fallback);
+    const type = fallback.headers?.get('Content-Type')?.split(';')[0].trim().toLowerCase();
+    if (fallback.status === 200 && type === 'application/vnd.github.raw+json') {
+      log(200);
+      return fallback;
+    }
+    log(fallback.ok ? 'invalid_content' : fallback.status ?? fallback.error);
+    await fallback.body?.cancel();
+  }
+  return new Response(null, { status: raw.status ?? (raw.error === 'timeout' ? 504 : 502) });
+}
+
+async function fetchWithCache(theme, path, contentType) {
+  const workerCacheTtl = getThemeWorkerCacheTtl(theme);
+  const cacheKey = new Request(`${theme.cacheBase}/${path}`, { method: 'GET' });
   const cache = typeof caches !== 'undefined' ? caches.default : null;
 
   if (cache) {
@@ -345,14 +425,12 @@ async function fetchWithCache(rawUrl, contentType, workerCacheUrl, workerCacheTt
     }
   }
 
-  const originResponse = await fetch(rawUrl, {
-    headers: { 'User-Agent': 'CFSM-Theme-Proxy' }
-  });
+  const originResponse = await fetchThemeFile(theme, path);
 
   if (!originResponse.ok) {
-    return new Response('Theme file not found', {
+    return new Response(originResponse.status === 404 ? 'Theme file not found' : 'Theme upstream unavailable', {
       status: originResponse.status,
-      headers: { 'Content-Type': 'text/plain;charset=UTF-8' }
+      headers: { 'Content-Type': 'text/plain;charset=UTF-8', 'Cache-Control': 'no-store' }
     });
   }
 
@@ -393,12 +471,7 @@ async function serveThemeAsset(request, themeUrl) {
   }
 
   const contentType = getContentType(assetPath);
-  const response = await fetchWithCache(
-    `${parsedTheme.rawBase}/assets/${assetPath}`,
-    contentType,
-    `${parsedTheme.cacheBase}/assets/${assetPath}`,
-    getThemeWorkerCacheTtl(parsedTheme)
-  );
+  const response = await fetchWithCache(parsedTheme, `assets/${assetPath}`, contentType);
   const headers = new Headers(response.headers);
   headers.set('X-CFSM-Theme-Asset', '1');
   if (response.ok) {
@@ -416,12 +489,7 @@ async function loadThemeIndex(themeUrl) {
   const parsedTheme = parseThemeUrl(themeUrl);
   if (!parsedTheme) return null;
 
-  const response = await fetchWithCache(
-    `${parsedTheme.rawBase}/index.html`,
-    'text/html;charset=UTF-8',
-    `${parsedTheme.cacheBase}/index.html`,
-    getThemeWorkerCacheTtl(parsedTheme)
-  );
+  const response = await fetchWithCache(parsedTheme, 'index.html', 'text/html;charset=UTF-8');
 
   if (!response.ok) return null;
   return normalizeThemeAssetUrls(await response.text());
@@ -450,6 +518,7 @@ function buildThemeIndexErrorResponse() {
     status: 502,
     headers: {
       'Content-Type': 'text/plain;charset=UTF-8',
+      'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff'
     }
   });
