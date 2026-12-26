@@ -244,6 +244,44 @@ test('旧版纯服务器数组备份仍然可以导入', async () => {
   assert.equal(row.name, 'HK-01');
 });
 
+test('大批量导入与批量删除使用分片 batch 且不遗漏记录', async () => {
+  await seedSettings({ is_public: 'true' }, {});
+  await db.prepare('DELETE FROM servers').run();
+
+  const servers = Array.from({ length: 25 }, (_, index) => ({
+    id: `aaaaaaaa-bbbb-4ccc-8ddd-${String(index + 1).padStart(12, '0')}`,
+    name: `Bulk-${index + 1}`
+  }));
+  // 第二批仍需按本地扩展列的顺序绑定，避免路由或解锁结果错位。
+  const extensions = {
+    ddns_enabled: '1', ddns_domain: 'bulk.example.com', ddns_record_type: 'AAAA',
+    route_ct: 'CN2 GIA', route_cu: '9929', route_cm: 'CMIN2',
+    route_go_ct: '163', route_go_cu: '4837', route_go_cm: 'CMI',
+    route_go_meta: JSON.stringify({ ct: { city: 'Tokyo' } }),
+    unlock_meta: JSON.stringify({ at: 1730000000000, v4: { gemini: { s: 'yes', r: 'JPN' } } }),
+    route_go_schedule_disabled: '1'
+  };
+  Object.assign(servers[20], extensions);
+
+  const imported = await adminCall({ action: 'import_servers', servers });
+  assert.equal(imported.status, 200);
+  assert.equal(imported.data.imported, 25);
+  assert.equal(imported.data.skipped, 0);
+  const saved = await db.prepare('SELECT * FROM servers WHERE id = ?').bind(servers[20].id).first();
+  for (const [key, value] of Object.entries(extensions)) assert.equal(saved[key], value, key);
+
+  const rows = await db.prepare('SELECT history_partition_id FROM servers').all();
+  assert.equal(rows.results.length, 25);
+  assert.equal(new Set(rows.results.map(row => row.history_partition_id)).size, 25);
+
+  const deleted = await adminCall({ action: 'batch_delete', ids: servers.map(server => server.id) });
+  assert.equal(deleted.status, 200);
+  assert.equal(deleted.data.success, true);
+
+  const remaining = await db.prepare('SELECT COUNT(*) AS count FROM servers').first();
+  assert.equal(remaining.count, 0);
+});
+
 test('数组里混入 null / 字符串不会 500', async () => {
   await seedSettings({ is_public: 'true' }, {});
 
