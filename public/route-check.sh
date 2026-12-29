@@ -6,9 +6,6 @@ SECRET=""
 PANEL_URL=""
 USER_AGENT="cfsm"
 GH_PROXY=""
-CT_TARGET="${CT_TARGET:-202.96.209.133}"
-CU_TARGET="${CU_TARGET:-210.22.97.1}"
-CM_TARGET="${CM_TARGET:-211.136.112.200}"
 NEXTTRACE_BIN=""
 NO_INSTALL=0
 DRY_RUN=0
@@ -45,7 +42,10 @@ Options:
   -dry-run           Print detected JSON payload without posting to panel
   -schedule=FREQ     Also install a cron job: 6h | 12h | daily | weekly (time is derived from the server ID)
   -unschedule        Remove the cron job installed by -schedule and exit
-  -v, --verbose      Print raw hops on stderr when a carrier stays unclassified
+  -v, --verbose      Print each attempt and raw hops on stderr
+
+CT_BACKUPS, CU_BACKUPS, CM_BACKUPS: space-separated fallback targets (up to two).
+Set to empty to disable. Custom primary targets only use explicitly set backups.
 EOF
 }
 
@@ -73,6 +73,16 @@ for arg in "$@"; do
       ;;
   esac
 done
+
+[ -z "${CT_TARGET:-}" ] || CT_BACKUPS="${CT_BACKUPS-}"
+CT_TARGET="${CT_TARGET:-202.96.209.133}"
+CT_BACKUPS="${CT_BACKUPS-202.96.128.86 219.141.136.10}"
+[ -z "${CU_TARGET:-}" ] || CU_BACKUPS="${CU_BACKUPS-}"
+CU_TARGET="${CU_TARGET:-210.22.97.1}"
+CU_BACKUPS="${CU_BACKUPS-210.21.196.6 202.106.0.20}"
+[ -z "${CM_TARGET:-}" ] || CM_BACKUPS="${CM_BACKUPS-}"
+CM_TARGET="${CM_TARGET:-211.136.112.200}"
+CM_BACKUPS="${CM_BACKUPS-211.136.17.107 221.131.143.69}"
 
 PANEL_URL="${PANEL_URL%/}"
 
@@ -269,89 +279,108 @@ run_with_timeout() {
 }
 
 run_trace() {
-  local target="$1"
-  local mode="${2:-icmp}"
-  local out=""
+  local target="$1" mode="$2" queries="$3"
+  local flags=()
   case "$TRACE_TOOL" in
     nexttrace)
-      if [ "$mode" = "tcp" ]; then
-        out="$(run_with_timeout "$NEXTTRACE_BIN" -T -n -m 25 -q 1 -g en "$target" 2>/dev/null || true)"
-      else
-        out="$(run_with_timeout "$NEXTTRACE_BIN" -n -m 25 -q 1 -g en "$target" 2>/dev/null || true)"
-      fi
+      if [ "$mode" = tcp ]; then flags=(-T -p 443); fi
+      run_with_timeout "$NEXTTRACE_BIN" ${flags[@]+"${flags[@]}"} -n -m 30 -q "$queries" -g en "$target"
       ;;
     traceroute)
-      out="$(run_with_timeout traceroute -n -q 1 -w 2 -m 25 "$target" 2>/dev/null || true)"
+      if [ "$mode" = icmp ]; then flags=(-I); fi
+      run_with_timeout traceroute ${flags[@]+"${flags[@]}"} -n -q "$queries" -w 2 -m 30 "$target"
       ;;
-    mtr)
-      out="$(run_with_timeout mtr -n -r -c 1 "$target" 2>/dev/null || true)"
-      ;;
-    tracepath)
-      out="$(run_with_timeout tracepath -n -m 25 "$target" 2>/dev/null || true)"
-      ;;
+    mtr) run_with_timeout mtr -n -r -c "$queries" "$target" ;;
+    tracepath) run_with_timeout tracepath -n -m 30 "$target" ;;
   esac
-  printf '%s' "$out"
 }
 
+# Match whole ASNs and IPv4 prefixes only on hop lines, never the destination banner.
 classify_route() {
-  local carrier="$1"
-  local hops="$2"
-  case "$carrier" in
-    ct)
-      local has_5943=0 has_20297=0 has_ctg=0
-      if printf '%s' "$hops" | grep -Eiq '(^|[^A-Za-z0-9])AS4809([^A-Za-z0-9]|$)|59\.43\.|CN2-BackBone'; then has_5943=1; fi
-      if printf '%s' "$hops" | grep -Eiq '(^|[^A-Za-z0-9])AS4134([^A-Za-z0-9]|$)|202\.97\.'; then has_20297=1; fi
-      if printf '%s' "$hops" | grep -Eiq '(^|[^A-Za-z0-9])AS23764([^A-Za-z0-9]|$)|CTGNet'; then has_ctg=1; fi
-      if [ "$has_5943" -eq 1 ] && [ "$has_20297" -eq 1 ]; then printf 'CN2 GT'; return 0; fi
-      if [ "$has_5943" -eq 1 ]; then printf 'CN2 GIA'; return 0; fi
-      if [ "$has_ctg" -eq 1 ]; then printf 'CTGNet'; return 0; fi
-      if printf '%s' "$hops" | grep -Eiq '(^|[^A-Za-z0-9])AS9929([^A-Za-z0-9]|$)|218\.105\.|210\.51\.'; then printf '9929'; return 0; fi
-      if printf '%s' "$hops" | grep -Eiq '(^|[^A-Za-z0-9])AS58807([^A-Za-z0-9]|$)|221\.183\.(55|120)\.|58\.86\.'; then printf 'CMIN2'; return 0; fi
-      if printf '%s' "$hops" | grep -Eiq '(^|[^A-Za-z0-9])AS4837([^A-Za-z0-9]|$)|219\.158\.'; then printf '4837'; return 0; fi
-      if printf '%s' "$hops" | grep -Eiq '(^|[^A-Za-z0-9])AS58453([^A-Za-z0-9]|$)|223\.120\.|223\.118\.|223\.119\.'; then printf 'CMI'; return 0; fi
-      if printf '%s' "$hops" | grep -Eiq '(^|[^A-Za-z0-9])AS10099([^A-Za-z0-9]|$)|CUG-BACKBONE'; then printf 'CUG'; return 0; fi
-      if [ "$has_20297" -eq 1 ]; then printf '163'; return 0; fi
-      if printf '%s' "$hops" | grep -Eiq '(^|[^A-Za-z0-9])AS4812([^A-Za-z0-9]|$)|CHINANET'; then printf '163'; return 0; fi
-      ;;
-    cu)
-      if printf '%s' "$hops" | grep -Eiq '(^|[^A-Za-z0-9])AS9929([^A-Za-z0-9]|$)|218\.105\.|210\.51\.'; then printf '9929'; return 0; fi
-      if printf '%s' "$hops" | grep -Eiq '(^|[^A-Za-z0-9])AS4809([^A-Za-z0-9]|$)|59\.43\.|CN2-BackBone'; then printf 'CN2 GIA'; return 0; fi
-      if printf '%s' "$hops" | grep -Eiq '(^|[^A-Za-z0-9])AS58807([^A-Za-z0-9]|$)|221\.183\.(55|120)\.|58\.86\.'; then printf 'CMIN2'; return 0; fi
-      if printf '%s' "$hops" | grep -Eiq '(^|[^A-Za-z0-9])AS4837([^A-Za-z0-9]|$)|219\.158\.'; then printf '4837'; return 0; fi
-      if printf '%s' "$hops" | grep -Eiq '(^|[^A-Za-z0-9])AS58453([^A-Za-z0-9]|$)|223\.120\.|223\.118\.|223\.119\.'; then printf 'CMI'; return 0; fi
-      if printf '%s' "$hops" | grep -Eiq '(^|[^A-Za-z0-9])AS10099([^A-Za-z0-9]|$)|CUG-BACKBONE'; then printf 'CUG'; return 0; fi
-      ;;
-    cm)
-      if printf '%s' "$hops" | grep -Eiq '(^|[^A-Za-z0-9])AS58807([^A-Za-z0-9]|$)|221\.183\.(55|120)\.|58\.86\.'; then printf 'CMIN2'; return 0; fi
-      if printf '%s' "$hops" | grep -Eiq '(^|[^A-Za-z0-9])AS4809([^A-Za-z0-9]|$)|59\.43\.|CN2-BackBone'; then printf 'CN2 GIA'; return 0; fi
-      if printf '%s' "$hops" | grep -Eiq '(^|[^A-Za-z0-9])AS9929([^A-Za-z0-9]|$)|218\.105\.|210\.51\.'; then printf '9929'; return 0; fi
-      if printf '%s' "$hops" | grep -Eiq '(^|[^A-Za-z0-9])AS58453([^A-Za-z0-9]|$)|223\.120\.|223\.118\.|223\.119\.'; then printf 'CMI'; return 0; fi
-      if printf '%s' "$hops" | grep -Eiq '(^|[^A-Za-z0-9])AS4837([^A-Za-z0-9]|$)|219\.158\.'; then printf '4837'; return 0; fi
-      if printf '%s' "$hops" | grep -Eiq '(^|[^A-Za-z0-9])AS9808([^A-Za-z0-9]|$)|221\.176\.|221\.183\.'; then printf 'CMI'; return 0; fi
-      ;;
-  esac
-  printf ''
+  local hops="$1"
+  local cn2=0 backbone=0
+  shopt -s nocasematch
+  if [[ $hops =~ (^|[^[:alnum:]])AS4809([^[:alnum:]]|$)|(^|[^0-9.])59\.43\.|CN2-BackBone ]]; then cn2=1; fi
+  if [[ $hops =~ (^|[^[:alnum:]])AS4134([^[:alnum:]]|$)|(^|[^0-9.])202\.97\. ]]; then backbone=1; fi
+
+  if (( cn2 && backbone )); then printf 'CN2 GT'
+  elif (( cn2 )); then printf 'CN2 GIA'
+  elif [[ $hops =~ (^|[^[:alnum:]])AS9929([^[:alnum:]]|$)|(^|[^0-9.])(218\.105|210\.51)\. ]]; then printf '9929'
+  elif [[ $hops =~ (^|[^[:alnum:]])AS58807([^[:alnum:]]|$)|(^|[^0-9.])58\.86\. ]]; then printf 'CMIN2'
+  elif [[ $hops =~ (^|[^[:alnum:]])AS23764([^[:alnum:]]|$)|CTGNet ]]; then printf 'CTGNet'
+  elif [[ $hops =~ (^|[^[:alnum:]])AS4837([^[:alnum:]]|$)|(^|[^0-9.])219\.158\. ]]; then printf '4837'
+  elif [[ $hops =~ (^|[^[:alnum:]])AS58453([^[:alnum:]]|$)|(^|[^0-9.])223\.(120|118|119)\. ]]; then printf 'CMI'
+  elif [[ $hops =~ (^|[^[:alnum:]])AS10099([^[:alnum:]]|$)|CUG-BACKBONE ]]; then printf 'CUG'
+  elif (( backbone )); then printf '163'
+  elif [[ $hops =~ (^|[^[:alnum:]])AS9808([^[:alnum:]]|$)|(^|[^0-9.])221\.(176|183)\. ]]; then printf 'CMI'
+  elif [[ $hops =~ (^|[^[:alnum:]])AS4812([^[:alnum:]]|$)|CHINANET ]]; then printf '163'
+  fi
 }
 
 probe_carrier() {
-  local carrier="$1"
-  local target="$2"
-  local hops="" route="" hops_tcp=""
-  hops="$(run_trace "$target" icmp)"
-  route="$(classify_route "$carrier" "$hops")"
-  if [ -z "$route" ] && [ "$TRACE_TOOL" = "nexttrace" ]; then
-    hops_tcp="$(run_trace "$target" tcp)"
-    if [ -n "$hops_tcp" ]; then
-      hops="$hops_tcp"
-      route="$(classify_route "$carrier" "$hops_tcp")"
+  local carrier="$1" primary="$2" first="" second="" target mode="$TRACE_TOOL"
+  local hops route rc reason attempt=0 queries=1 hidden=0
+  read -r first second _ <<< "$3"
+  local targets=("$primary" "$primary")
+  if [[ -n $first && $first != "$primary" ]]; then targets+=("$first"); fi
+  if [[ -n $second && $second != "$primary" && $second != "$first" ]]; then targets+=("$second"); fi
+
+  for target in "${targets[@]}"; do
+    (( ++attempt ))
+    if [[ $TRACE_TOOL == nexttrace ]]; then
+      if (( attempt % 2 )); then mode=icmp; else mode=tcp; fi
+    elif [[ $TRACE_TOOL == traceroute ]]; then
+      if (( attempt % 2 )); then mode=udp; else mode=icmp; fi
     fi
-  fi
-  if [ -z "$route" ] && [ "$VERBOSE" -eq 1 ]; then
-    echo "--- [${carrier}] raw hops ---" >&2
-    printf '%s\n' "$hops" >&2
-    echo "---------------------------" >&2
-  fi
-  printf '%s' "$route"
+    if (( attempt > 1 )); then queries=2; fi
+    rc=0
+    hops="$(run_trace "$target" "$mode" "$queries")" || rc=$?
+    if (( VERBOSE )); then
+      printf '%s\n' "--- [$carrier] #$attempt $target $mode exit=$rc ---" "$hops" >&2
+    fi
+    if (( rc == 124 )); then reason="timeout"
+    elif (( rc != 0 )); then reason="exit=$rc"
+    elif [[ -z $hops ]]; then reason="empty output"
+    else
+      hops="$(printf '%s\n' "$hops" | sed -E $'s/\033\\[[0-9;]*m//g' | grep -E '^[[:space:]]*[0-9]+(\.\|--|[.:|]?)[[:space:]]' || true)"
+      # A destination ASN identifies the endpoint, not the transit network.
+      # Remember destination-only traces but let later attempts find a real route.
+      hops="$(awk -v target="$target" '
+        {
+          destination = 0
+          for (i = 2; i <= NF; i++) {
+            if ($i == target) {
+              destination = 1
+              if ($1 + 0 > 1) reached = 1
+            } else if ($i ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/) {
+              intermediate = 1
+            }
+          }
+          if (!destination) print
+        }
+        END { if (reached && !intermediate) print "DESTINATION_ONLY" }
+      ' <<< "$hops")"
+      if [[ $hops == *DESTINATION_ONLY ]]; then
+        hidden=1
+        echo "[!] [$carrier] #$attempt $target ($mode): only destination responded" >&2
+        continue
+      fi
+      route="$(classify_route "$hops")"
+      if [[ -n $route ]]; then
+        if (( attempt > 1 )); then echo "[+] [$carrier] matched $route via $target ($mode)" >&2; fi
+        printf '%s' "$route"
+        return 0
+      fi
+      if grep -Eq '([0-9]+\.){3}[0-9]+' <<< "$hops"; then
+        reason="no matching hops"
+      else
+        reason="no responding IPv4 hops"
+      fi
+    fi
+    echo "[!] [$carrier] #$attempt $target ($mode): $reason" >&2
+  done
+  if (( hidden )); then printf '路由隐藏'; fi
+  return 0
 }
 
 json_escape() {
@@ -359,15 +388,17 @@ json_escape() {
 }
 
 echo "[*] Probing three-network return routes via ${TRACE_TOOL}..."
-ROUTE_CT="$(probe_carrier ct "$CT_TARGET")"
-echo "  CT (${CT_TARGET}): ${ROUTE_CT:-unclassified}"
+ROUTE_CT="$(probe_carrier ct "$CT_TARGET" "$CT_BACKUPS")"
+echo "  CT (primary ${CT_TARGET}): ${ROUTE_CT:-unclassified}"
 
-ROUTE_CU="$(probe_carrier cu "$CU_TARGET")"
-echo "  CU (${CU_TARGET}): ${ROUTE_CU:-unclassified}"
+ROUTE_CU="$(probe_carrier cu "$CU_TARGET" "$CU_BACKUPS")"
+echo "  CU (primary ${CU_TARGET}): ${ROUTE_CU:-unclassified}"
 
-ROUTE_CM="$(probe_carrier cm "$CM_TARGET")"
-echo "  CM (${CM_TARGET}): ${ROUTE_CM:-unclassified}"
+ROUTE_CM="$(probe_carrier cm "$CM_TARGET" "$CM_BACKUPS")"
+echo "  CM (primary ${CM_TARGET}): ${ROUTE_CM:-unclassified}"
 
+# Dry-run output may be shared for troubleshooting.
+if (( DRY_RUN )); then SECRET=""; fi
 FIELDS=()
 if [ -n "$ROUTE_CT" ]; then FIELDS+=("\"route_ct\":\"$(json_escape "$ROUTE_CT")\""); fi
 if [ -n "$ROUTE_CU" ]; then FIELDS+=("\"route_cu\":\"$(json_escape "$ROUTE_CU")\""); fi

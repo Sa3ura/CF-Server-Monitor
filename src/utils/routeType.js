@@ -72,45 +72,26 @@ export function formatRouteSummary(server = {}, labels = {}, { codeStyle = false
 
 export function detectRouteTypeFromHops(carrier, hopsText) {
   const key = String(carrier || '').trim().toLowerCase();
-  const text = String(hopsText || '');
-  if (!text) return '';
+  if (!ROUTE_CARRIERS.includes(key)) return '';
+  const text = String(hopsText || '')
+    .replace(/\x1b\[[0-9;]*m/g, '')
+    .split(/\r?\n/)
+    .filter(line => /^\s*\d+(?:\.\|--|[.:|]?)\s/.test(line))
+    .join('\n');
 
-  if (key === 'ct') {
-    const has5943 = /\bAS4809\b|59\.43\.|CN2-BackBone/i.test(text);
-    const has20297 = /\bAS4134\b|202\.97\./i.test(text);
-    const hasCtg = /\bAS23764\b|CTGNet/i.test(text);
-    if (has5943 && has20297) return 'CN2 GT';
-    if (has5943) return 'CN2 GIA';
-    if (hasCtg) return 'CTGNet';
-    if (/\bAS9929\b|218\.105\.|210\.51\./i.test(text)) return '9929';
-    if (/\bAS58807\b|221\.183\.(?:55|120)\.|58\.86\./i.test(text)) return 'CMIN2';
-    if (/\bAS4837\b|219\.158\./i.test(text)) return '4837';
-    if (/\bAS58453\b|223\.120\.|223\.118\.|223\.119\./i.test(text)) return 'CMI';
-    if (/\bAS10099\b|CUG-BACKBONE/i.test(text)) return 'CUG';
-    if (has20297) return '163';
-    if (/\bAS4812\b|CHINANET/i.test(text)) return '163';
-    return '';
-  }
-
-  if (key === 'cu') {
-    if (/\bAS9929\b|218\.105\.|210\.51\./i.test(text)) return '9929';
-    if (/\bAS4809\b|59\.43\.|CN2-BackBone/i.test(text)) return 'CN2 GIA';
-    if (/\bAS58807\b|221\.183\.(?:55|120)\.|58\.86\./i.test(text)) return 'CMIN2';
-    if (/\bAS4837\b|219\.158\./i.test(text)) return '4837';
-    if (/\bAS58453\b|223\.120\.|223\.118\.|223\.119\./i.test(text)) return 'CMI';
-    if (/\bAS10099\b|CUG-BACKBONE/i.test(text)) return 'CUG';
-    return '';
-  }
-
-  if (key === 'cm') {
-    if (/\bAS58807\b|221\.183\.(?:55|120)\.|58\.86\./i.test(text)) return 'CMIN2';
-    if (/\bAS4809\b|59\.43\.|CN2-BackBone/i.test(text)) return 'CN2 GIA';
-    if (/\bAS9929\b|218\.105\.|210\.51\./i.test(text)) return '9929';
-    if (/\bAS58453\b|223\.120\.|223\.118\.|223\.119\./i.test(text)) return 'CMI';
-    if (/\bAS4837\b|219\.158\./i.test(text)) return '4837';
-    if (/\bAS9808\b|221\.176\.|221\.183\./i.test(text)) return 'CMI';
-    return '';
-  }
-
+  // Keep the same precedence as public/route-check.sh across all destinations.
+  const cn2 = /\bAS4809\b|(?:^|[^\d.])59\.43\.|CN2-BackBone/i.test(text);
+  const backbone = /\bAS4134\b|(?:^|[^\d.])202\.97\./i.test(text);
+  if (cn2 && backbone) return 'CN2 GT';
+  if (cn2) return 'CN2 GIA';
+  if (/\bAS9929\b|(?:^|[^\d.])(?:218\.105|210\.51)\./i.test(text)) return '9929';
+  if (/\bAS58807\b|(?:^|[^\d.])58\.86\./i.test(text)) return 'CMIN2';
+  if (/\bAS23764\b|CTGNet/i.test(text)) return 'CTGNet';
+  if (/\bAS4837\b|(?:^|[^\d.])219\.158\./i.test(text)) return '4837';
+  if (/\bAS58453\b|(?:^|[^\d.])223\.(?:120|118|119)\./i.test(text)) return 'CMI';
+  if (/\bAS10099\b|CUG-BACKBONE/i.test(text)) return 'CUG';
+  if (backbone) return '163';
+  if (/\bAS9808\b|(?:^|[^\d.])221\.(?:176|183)\./i.test(text)) return 'CMI';
+  if (/\bAS4812\b|CHINANET/i.test(text)) return '163';
   return '';
 }

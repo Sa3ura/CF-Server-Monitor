@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -183,6 +184,33 @@ test('routeType helpers normalize, classify tiers, extract summaries, and detect
   assert.equal(detectRouteTypeFromHops('cm', '4 223.120.2.1 AS58453 CMI'), 'CMI');
 });
 
+test('three-network classification uses the same backbone evidence for each destination', () => {
+  for (const carrier of ['ct', 'cu', 'cm']) {
+    for (const [hops, label] of [
+      ['3 202.97.1.1 AS4134', '163'],
+      ['3 AS4134\n4 AS4809', 'CN2 GT'],
+      ['3 AS23764', 'CTGNet'],
+      ['3 AS10099', 'CUG'],
+      ['3 221.183.55.10 AS9808', 'CMI'],
+      ['3 221.183.55.10 AS58807', 'CMIN2'],
+      ['3 159.43.0.1 AS48090\n4 10.59.43.1', ''],
+      ['172.16.0.4 -> 59.43.1.1, 30 hops max\n1 *', ''],
+      ['  3.|-- 202.97.1.1', '163'],
+      ['  3:  219.158.1.1', '4837'],
+      ['traceroute to 59.43.1.1\n1 * * *', '']
+    ]) assert.equal(detectRouteTypeFromHops(carrier, hops), label, carrier + ' ' + hops);
+  }
+});
+
+test('route-check.sh retries failed attempts, rotates targets and omits unknown routes', t => {
+  const bash = spawnSync('bash', ['-c', 'test -f public/route-check.sh']);
+  if (bash.error?.code === 'ENOENT' || (process.platform === 'win32' && bash.status !== 0)) {
+    return t.skip('Bash with workspace access required');
+  }
+  const result = spawnSync('bash', ['test/route-check.sh'], { encoding: 'utf8', timeout: 20000 });
+  assert.equal(result.status, 0, result.stderr || result.error?.message);
+});
+
 test('POST /api/route validates auth/payload, bypasses Turnstile, recovers missing columns, and clears cache', async () => {
   clearAllCaches();
   const serverId = '550e8400-e29b-41d4-a716-446655440101';
@@ -244,6 +272,12 @@ test('POST /api/route validates auth/payload, bypasses Turnstile, recovers missi
   assert.equal(server.route_cu, '4837');
   assert.equal(server.route_cm, 'CMIN2');
   assert.ok(db.alterStatements.some(sql => sql.includes('route_ct')));
+
+  const hidden = await postRoute({ id: serverId, secret: 'secret-123', route_cu: '路由隐藏' });
+  assert.equal(hidden.status, 200);
+  assert.equal((await hidden.json()).route_cu, '路由隐藏');
+  assert.equal(server.route_cu, '路由隐藏');
+  assert.equal(formatRouteSummary(server), 'CT CN2 GIA · CU 路由隐藏 · CM CMIN2');
 });
 
 test('admin edit, export_servers, and public /api/server preserve three-network route fields', async () => {

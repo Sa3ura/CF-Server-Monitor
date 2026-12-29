@@ -1,0 +1,2 @@
+public/route-check.sh text eol=lf
+test/route-check.sh text eol=lf
