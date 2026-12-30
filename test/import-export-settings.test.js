@@ -3,6 +3,9 @@ import test, { after } from 'node:test';
 import { Miniflare } from 'miniflare';
 
 import { handleAdminAPI } from '../src/handlers/admin.js';
+import { handleServerAPI, handleServersAPI } from '../src/handlers/dashboard.js';
+import { initDatabase } from '../src/database/schema.js';
+import { clearAllCaches } from '../src/utils/cache.js';
 import { parseServerBackup } from '../src/frontend/utils/backup.js';
 import { generateToken } from '../src/middleware/auth.js';
 import {
@@ -21,6 +24,7 @@ const miniflare = new Miniflare({
   script: 'export default { fetch() { return new Response("OK"); } }',
   d1Databases: {
     DB: 'import-export-settings-test',
+    PING_NAMES: 'server-ping-names-test',
     SETTINGS_ONLY: 'import-export-settings-only-test',
     ROUND_TRIP: 'import-export-round-trip-test'
   }
@@ -94,12 +98,49 @@ function createRequest(token, body) {
   });
 }
 
-async function adminCall(body) {
-  const env = { API_SECRET: 'secret', DB: db };
+async function adminCall(body, database = db) {
+  const env = { API_SECRET: 'secret', DB: database };
   const token = await generateToken(env, SYS);
   const response = await handleAdminAPI(createRequest(token, body), env, SYS, null, { waitUntil() {} });
   return { status: response.status, data: await response.json() };
 }
+
+test('单机 Ping 名称自动补列、独立保存、前台读取、备份恢复及清空', async t => {
+  const database = await miniflare.getD1Database('PING_NAMES');
+  clearAllCaches();
+  t.after(() => clearAllCaches());
+  await initDatabase(database);
+  await database.prepare('ALTER TABLE servers DROP COLUMN ping_names').run();
+  const id = 'aaaaaaaa-bbbb-4ccc-8ddd-000000000001';
+  const other = 'aaaaaaaa-bbbb-4ccc-8ddd-000000000002';
+  await database.prepare("INSERT INTO servers (id, name, history_partition_id) VALUES (?, 'A', 1), (?, 'B', 2)").bind(id, other).run();
+  const env = { DB: database };
+  const sys = { ...SYS, is_public: 'true', custom_ct_name: '湖南电信' };
+  const detail = async () => (await handleServerAPI(new Request('https://example.com/api/server?id=' + id), env, sys)).json();
+  const call = async body => {
+    const result = await adminCall(body, database);
+    assert.equal(result.status, 200, JSON.stringify(result.data));
+    return result.data;
+  };
+  const edit = { action: 'edit', id, name: 'A', reset_day: 1, report_interval: 60, collect_interval: 0, wss_report_interval: 2, ping_mode: 'tcp' };
+  assert.deepEqual((await detail()).ping_names, {});
+  const names = { custom_ct: '香港电信', node_4: '入口' };
+  await call({ ...edit, ping_names: { ...names, node_4: ' 入口 ', custom_cu: '   ', unknown: 'ignore' } });
+  assert.deepEqual((await detail()).ping_names, names);
+  const list = await (await handleServersAPI(new Request('https://example.com/api/servers'), env, sys)).json();
+  assert.deepEqual(list.servers.find(s => s.id === id).ping_names, names);
+  assert.deepEqual(list.servers.find(s => s.id === other).ping_names, {});
+  assert.equal(list.sysConfig.custom_ct_name, '湖南电信');
+  await call(edit);
+  assert.deepEqual((await call({ action: 'list' })).servers.find(s => s.id === id).ping_names, names);
+  const saved = (await call({ action: 'export_servers' })).servers.find(s => s.id === id);
+  assert.deepEqual(saved.ping_names, names);
+  await call({ action: 'delete', id });
+  assert.equal((await call({ action: 'import_servers', servers: [saved] })).imported, 1);
+  assert.deepEqual((await detail()).ping_names, names);
+  await call({ ...edit, ping_names: { custom_ct: '' } });
+  assert.deepEqual((await detail()).ping_names, {});
+});
 
 async function seedSettings(siteOptions, appearanceOptions) {
   await db.prepare('DELETE FROM settings').run();

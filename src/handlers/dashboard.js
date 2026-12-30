@@ -3,6 +3,7 @@ import { getDashboardLatencyHistory, getLatestMetrics, getLatestMetricsForAllSer
 import { getAllServers, getServerDetail } from '../utils/cache.js';
 import { mergeMetricsIntoServer, coerceNumericMetricFields } from '../utils/metrics.js';
 import { stripLegacyOutboundRoutes } from '../utils/routeType.js';
+import { normalizePingNames } from '../utils/pingNames.js';
 import { normalizeLongHistoryPoints } from '../utils/settings.js';
 import { createSuccessResponse, createBadRequestResponse, createNotFoundResponse } from '../utils/errors.js';
 import {
@@ -59,6 +60,7 @@ function normalizePublicIpFields(item, ensureFields = true) {
 // includeUnlock：解锁检测结果默认只给登录用户 / App 口令，开启 show_unlock 后才对匿名访客公开
 function withoutPrivateServerFields(server, { includeUnlock = false } = {}) {
   const item = stripLegacyOutboundRoutes({ ...server });
+  item.ping_names = normalizePingNames(server.ping_names);
   if (!includeUnlock) delete item.unlock_meta;
   delete item.bandwidth;
   delete item.note;

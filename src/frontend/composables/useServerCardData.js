@@ -2,6 +2,7 @@ import { computed } from 'vue'
 import { formatBytes, getFlagRegionCode, isServerOnline } from '../utils/api'
 import { getPublicAssetUrl } from '../utils/config'
 import { currentLang, useTranslation } from '../utils/i18n'
+import { getPingNodeLabel, getPingRouteLabels } from '../utils/pingNode.js'
 import { getThreeNetPanelCount } from '../utils/themeOptions'
 import { LATENCY_WINDOW, PING } from '../utils/constants'
 import { formatBillingPrice } from '../utils/server.js'
@@ -20,16 +21,11 @@ export const DEFAULT_SERVER_CARD_CONFIG = {
 }
 
 // 首页三网面板的候选节点，按展示优先级排列；loss 末条为 false（后台设为 0）时跳过。
-const THREE_NET_DEFS = [
-  { key: 'ct', pingField: 'ping_ct', lossField: 'loss_ct', nameKey: 'custom_ct_name', labelKey: 'customCt', fallbackLabel: 'CT' },
-  { key: 'cu', pingField: 'ping_cu', lossField: 'loss_cu', nameKey: 'custom_cu_name', labelKey: 'customCu', fallbackLabel: 'CU' },
-  { key: 'cm', pingField: 'ping_cm', lossField: 'loss_cm', nameKey: 'custom_cm_name', labelKey: 'customCm', fallbackLabel: 'CM' },
-  { key: 'bd', pingField: 'ping_bd', lossField: 'loss_bd', nameKey: 'custom_bd_name', labelKey: null, fallbackLabel: 'BGP' },
-  { key: 'node_1', pingField: 'ping_node_1', lossField: 'loss_node_1', nameKey: 'node_1_name', labelKey: null, fallbackLabel: 'Node 1' },
-  { key: 'node_2', pingField: 'ping_node_2', lossField: 'loss_node_2', nameKey: 'node_2_name', labelKey: null, fallbackLabel: 'Node 2' },
-  { key: 'node_3', pingField: 'ping_node_3', lossField: 'loss_node_3', nameKey: 'node_3_name', labelKey: null, fallbackLabel: 'Node 3' },
-  { key: 'node_4', pingField: 'ping_node_4', lossField: 'loss_node_4', nameKey: 'node_4_name', labelKey: null, fallbackLabel: 'Node 4' }
-]
+const THREE_NET_DEFS = ['ct', 'cu', 'cm', 'bd', 'node_1', 'node_2', 'node_3', 'node_4'].map(key => ({
+  key,
+  pingField: `ping_${key}`,
+  lossField: `loss_${key}`
+}))
 
 const DEFAULT_THREE_NET_POINT_COUNT = LATENCY_WINDOW.POINTS
 
@@ -415,8 +411,7 @@ export function useServerCardData(props) {
   }
 
   const buildThreeNetRow = (def) => {
-    const customName = props.sysConfig?.[def.nameKey]
-    const label = String(customName || trans.value[def.labelKey] || def.fallbackLabel)
+    const label = getPingNodeLabel(def.key, props.server, props.sysConfig, trans.value)
     const pingSeries = getLatencySeries('ping', def.key)
     const lossSeries = getLatencySeries('loss', def.key)
     const pointCount = Math.max(pingSeries.length, lossSeries.length, getLatencyWindowPointCount())
@@ -477,24 +472,16 @@ export function useServerCardData(props) {
 
   const hasThreeNetDetails = computed(() => threeNetDetails.value.length > 0)
 
-  const routeLabels = computed(() => ({
-    ct: String(props.sysConfig?.custom_ct_name || trans.value.customCt || 'CT'),
-    cu: String(props.sysConfig?.custom_cu_name || trans.value.customCu || 'CU'),
-    cm: String(props.sysConfig?.custom_cm_name || trans.value.customCm || 'CM')
-  }))
+  const routeLabels = computed(() => getPingRouteLabels(props.server, props.sysConfig, trans.value))
   const routeList = computed(() => extractServerRoutes(props.server, routeLabels.value))
   const hasRouteData = computed(() => routeList.value.length > 0)
 
-  const pingList = computed(() => [
-    { key: 'ct', label: 'CT', value: props.server.ping_ct, loss: props.server.loss_ct },
-    { key: 'cu', label: 'CU', value: props.server.ping_cu, loss: props.server.loss_cu },
-    { key: 'cm', label: 'CM', value: props.server.ping_cm, loss: props.server.loss_cm },
-    { key: 'bd', label: 'BGP', value: props.server.ping_bd, loss: props.server.loss_bd },
-    { key: 'node_1', label: props.server.node_1_name || 'Node 1', value: props.server.ping_node_1, loss: props.server.loss_node_1 },
-    { key: 'node_2', label: props.server.node_2_name || 'Node 2', value: props.server.ping_node_2, loss: props.server.loss_node_2 },
-    { key: 'node_3', label: props.server.node_3_name || 'Node 3', value: props.server.ping_node_3, loss: props.server.loss_node_3 },
-    { key: 'node_4', label: props.server.node_4_name || 'Node 4', value: props.server.ping_node_4, loss: props.server.loss_node_4 }
-  ].filter(ping => !isPingDisabled(ping.value)).map(ping => {
+  const pingList = computed(() => THREE_NET_DEFS.map(def => ({
+    key: def.key,
+    label: getPingNodeLabel(def.key, props.server, props.sysConfig, trans.value),
+    value: props.server[def.pingField],
+    loss: props.server[def.lossField]
+  })).filter(ping => !isPingDisabled(ping.value)).map(ping => {
     const isThreeNet = ping.key === 'ct' || ping.key === 'cu' || ping.key === 'cm'
     const route = isThreeNet ? getServerRouteEntry(props.server, ping.key) : null
     return {

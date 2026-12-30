@@ -1534,6 +1534,7 @@ body::before {
 /* Ping row — ring card */
 .server-card-ping-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
     margin-top: 12px;
@@ -1542,6 +1543,7 @@ body::before {
 
 .server-card-ping-chip {
     display: inline-flex;
+    max-width: 100%;
     align-items: center;
     gap: 4px;
     font-size: 12px;
@@ -1549,6 +1551,8 @@ body::before {
 }
 
 .server-card-ping-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
     color: var(--text-secondary);
     font-weight: 600;
     font-size: 11px;
@@ -1661,10 +1665,14 @@ body::before {
 }
 
 .ping-item {
+    min-width: 0;
     text-align: center;
 }
 
 .ping-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: 9px;
     color: var(--text-primary);
     display: block;

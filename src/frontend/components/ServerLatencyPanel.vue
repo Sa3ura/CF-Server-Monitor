@@ -5,7 +5,7 @@
         <div class="three-net-row" v-for="row in threeNetDetails" :key="'ping-' + row.key">
           <div class="three-net-head">
             <span class="three-net-label-group">
-              <span class="three-net-name">{{ row.label }}</span>
+              <span class="three-net-name" :title="row.label">{{ row.label }}</span>
               <span v-if="row.routeType" :class="['route-badge', 'route-tier-' + row.routeTier]">{{ row.routeType }}</span>
             </span>
             <strong class="three-net-value" :style="{ color: getPingColor(row.latestPing, row.averageLoss) }">{{ formatPingValue(row.latestPing, row.averageLoss) }}</strong>
@@ -43,15 +43,15 @@
   </div>
   <div v-else-if="showPingPanel" :class="variant === 'ring' ? 'server-card-ping-row' : 'ping-panel'">
     <template v-if="variant === 'ring'">
-      <span class="server-card-ping-chip" v-for="p in visiblePingList" :key="p.label">
-        <span class="server-card-ping-label">{{ p.label }}</span>
+      <span class="server-card-ping-chip" v-for="p in visiblePingList" :key="p.key">
+        <span class="server-card-ping-label" :title="p.label">{{ p.label }}</span>
         <span v-if="p.routeType" :class="['route-badge', 'route-badge-compact', 'route-tier-' + p.routeTier]">{{ p.routeType }}</span>
         <span class="server-card-ping-val" :style="{ color: getPingColor(p.value, p.loss) }">{{ formatPingValue(p.value, p.loss) }}</span>
       </span>
     </template>
     <template v-else>
-      <div class="ping-item" v-for="p in visiblePingList" :key="p.label">
-        <span class="ping-label">
+      <div class="ping-item" v-for="p in visiblePingList" :key="p.key">
+        <span class="ping-label" :title="p.label">
           {{ p.label }}
           <span v-if="p.routeType" :class="['route-badge', 'route-badge-compact', 'route-tier-' + p.routeTier]">{{ p.routeType }}</span>
         </span>

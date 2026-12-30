@@ -11,6 +11,7 @@ import { clearResourceAlertState, isSmtpNotificationTarget, sendNotification } f
 import { isDiscordBotEnabled, syncDiscordSlashCommands, validateDiscordBotTarget } from '../services/discord.js';
 import { isValidDdnsDomain, normalizeDdnsDomain, normalizeDdnsRecordType } from '../services/ipMonitor.js';
 import { normalizeRouteLabel, stripLegacyOutboundRoutes } from '../utils/routeType.js';
+import { normalizePingNames, PING_NODE_FIELDS } from '../utils/pingNames.js';
 import { serializeUnlockMeta } from '../utils/unlock.js';
 import { getNotificationMessages } from '../services/notificationMessages.js';
 import { HISTORY_PARTITION_PICK_SQL, insertServerWithPartition } from '../database/indexOptimization.js';
@@ -20,7 +21,6 @@ import { detectBillingCycle, detectCurrencySymbol, normalizeBillingCycle, normal
 import { THEME_PREVIEW_AUTH_TTL_SECONDS } from '../utils/config.js';
 import { handlePasskeyAction } from './passkey.js';
 
-const PING_NODE_FIELDS = ['custom_ct', 'custom_cu', 'custom_cm', 'custom_bd', 'node_1', 'node_2', 'node_3', 'node_4'];
 const THEME_PREVIEW_AUTH_COOKIE = 'cfsm_theme_preview_auth';
 const DURABLE_OBJECTS_WEBSOCKET_MESSAGE_BILLING_RATIO = 20;
 // 合并成 db.batch 的语句分片大小，避免单次调用过大并控制子请求数。
@@ -38,8 +38,8 @@ const IMPORT_SERVER_SQL = `
     currency, expire_date,
     traffic_limit, traffic_calc_type, "interface", reset_day, collect_interval, report_interval, wss_report_interval, connection_mode, ping_mode,
     auto_update, custom_ct, custom_cu, custom_cm, custom_bd, node_1, node_2, node_3, node_4, rx_correction, tx_correction,
-    offline_notify_disabled, ip_change_notify_disabled, is_hidden, sort_order, history_partition_id, timestamp, traffic_alert_percent, ddns_enabled, ddns_domain, ddns_record_type, route_ct, route_cu, route_cm, unlock_meta)
-  SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, pid, ?, ?, ?, ?, ?, ?, ?, ?, ?
+    offline_notify_disabled, ip_change_notify_disabled, is_hidden, sort_order, history_partition_id, timestamp, traffic_alert_percent, ddns_enabled, ddns_domain, ddns_record_type, route_ct, route_cu, route_cm, unlock_meta, ping_names)
+  SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, pid, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
   FROM next
   WHERE pid IS NOT NULL
 `;
@@ -672,6 +672,7 @@ async function handleListAction({ env, data }) {
   const serversWithStatus = servers.map(server => {
     const latestMetrics = latestMetricsMap.get(server.id);
     const item = stripLegacyOutboundRoutes({ ...server, region_override: server.region || '' });
+    item.ping_names = normalizePingNames(server.ping_names);
     let isOnline = false;
 
     if (latestMetrics) {
@@ -1309,9 +1310,14 @@ export async function handleAdminAPI(request, env, sys, loadFullSettings = null,
         expire_date
       });
       
+      // 旧客户端和批量编辑不传此字段时，保留单机名称。
+      const updatePingNames = data.ping_names !== undefined;
+      if (updatePingNames && (!data.ping_names || typeof data.ping_names !== 'object' || Array.isArray(data.ping_names))) {
+        return createBadRequestResponse('invalidPingNodeFormat');
+      }
       const runEdit = () => env.DB.prepare(`
         UPDATE servers
-        SET name = ?, server_group = ?, region = ?, tags = ?, note = ?, price = ?, billing_cycle = ?, auto_renewal = ?, currency = ?, expire_date = ?, traffic_limit = ?, traffic_calc_type = ?, "interface" = ?, reset_day = ?, collect_interval = ?, report_interval = ?, wss_report_interval = ?, connection_mode = ?, ping_mode = ?, auto_update = ?, custom_ct = ?, custom_cu = ?, custom_cm = ?, custom_bd = ?, node_1 = ?, node_2 = ?, node_3 = ?, node_4 = ?, rx_correction = ?, tx_correction = ?, offline_notify_disabled = ?, ip_change_notify_disabled = ?, is_hidden = ?, traffic_alert_percent = ?, ddns_enabled = ?, ddns_domain = ?, ddns_record_type = ?, route_ct = ?, route_cu = ?, route_cm = ?
+        SET name = ?, server_group = ?, region = ?, tags = ?, note = ?, price = ?, billing_cycle = ?, auto_renewal = ?, currency = ?, expire_date = ?, traffic_limit = ?, traffic_calc_type = ?, "interface" = ?, reset_day = ?, collect_interval = ?, report_interval = ?, wss_report_interval = ?, connection_mode = ?, ping_mode = ?, auto_update = ?, custom_ct = ?, custom_cu = ?, custom_cm = ?, custom_bd = ?, node_1 = ?, node_2 = ?, node_3 = ?, node_4 = ?, rx_correction = ?, tx_correction = ?, offline_notify_disabled = ?, ip_change_notify_disabled = ?, is_hidden = ?, traffic_alert_percent = ?, ddns_enabled = ?, ddns_domain = ?, ddns_record_type = ?, ${updatePingNames ? "ping_names = ?, " : ""}route_ct = ?, route_cu = ?, route_cm = ?
         WHERE id = ?
       `).bind(
         name || '',
@@ -1351,6 +1357,7 @@ export async function handleAdminAPI(request, env, sys, loadFullSettings = null,
         normalizedDdnsEnabled,
         normalizedDdnsDomain,
         normalizedDdnsRecordType,
+        ...(updatePingNames ? [JSON.stringify(normalizePingNames(data.ping_names))] : []),
         normalizeRouteLabel(route_ct),
         normalizeRouteLabel(route_cu),
         normalizeRouteLabel(route_cm),
@@ -1405,6 +1412,7 @@ export async function handleAdminAPI(request, env, sys, loadFullSettings = null,
         const servers = await env.DB.prepare('SELECT * FROM servers ORDER BY sort_order ASC').all();
         const exportedServers = (servers.results || []).map((server) => {
           const item = stripLegacyOutboundRoutes({ ...server });
+          item.ping_names = normalizePingNames(server.ping_names);
           delete item.last_ipv4;
           delete item.last_ipv6;
           delete item.pending_ip;
@@ -1529,7 +1537,8 @@ export async function handleAdminAPI(request, env, sys, loadFullSettings = null,
             normalizeRouteLabel(server.route_ct),
             normalizeRouteLabel(server.route_cu),
             normalizeRouteLabel(server.route_cm),
-            serializeUnlockMeta(server.unlock_meta)
+            serializeUnlockMeta(server.unlock_meta),
+            JSON.stringify(normalizePingNames(server.ping_names))
           ]
         });
       }

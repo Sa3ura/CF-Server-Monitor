@@ -103,6 +103,7 @@ export async function initDatabase(db) {
           node_2 TEXT DEFAULT '',
           node_3 TEXT DEFAULT '',
           node_4 TEXT DEFAULT '',
+          ping_names TEXT DEFAULT '{}',
           rx_correction REAL DEFAULT NULL,
           tx_correction REAL DEFAULT NULL,
           offline_notify_disabled TEXT DEFAULT '0',

@@ -3,7 +3,24 @@ const IPV4_PATTERN = /^(?:\d{1,3}\.){3}\d{1,3}$/
 const IPV4_LIKE_PATTERN = /^(?:\d+\.){3}\d+$/
 const IPV6_PATTERN = /^(?:(?:[0-9a-f]{1,4}:){1,7}[0-9a-f]{1,4}|(?:[0-9a-f]{1,4}:){1,7}:|(?:[0-9a-f]{1,4}:){1,6}:[0-9a-f]{1,4}|(?:[0-9a-f]{1,4}:){1,5}(?::[0-9a-f]{1,4}){1,2}|(?:[0-9a-f]{1,4}:){1,4}(?::[0-9a-f]{1,4}){1,3}|(?:[0-9a-f]{1,4}:){1,3}(?::[0-9a-f]{1,4}){1,4}|(?:[0-9a-f]{1,4}:){1,2}(?::[0-9a-f]{1,4}){1,5}|[0-9a-f]{1,4}:(?:(?::[0-9a-f]{1,4}){1,6})|:(?:(?::[0-9a-f]{1,4}){1,7}|:))$/i
 
-export const PING_NODE_FIELDS = ['custom_ct', 'custom_cu', 'custom_cm', 'custom_bd', 'node_1', 'node_2', 'node_3', 'node_4']
+export { PING_NODE_FIELDS } from '../../utils/pingNames.js'
+
+const carrierLabelKeys = { ct: 'customCt', cu: 'customCu', cm: 'customCm' }
+
+export const getPingNodeLabel = (key, server, sysConfig, trans) => {
+  const extraNode = key.startsWith('node_')
+  const field = extraNode ? key : `custom_${key}`
+  const override = server?.ping_names?.[field]
+  if (typeof override === 'string' && override.trim()) return override.trim()
+  const globalName = sysConfig?.[`${field}_name`]
+  if (globalName) return String(globalName)
+  if (extraNode) return `Node ${key.slice(5)}`
+  return key === 'bd' ? 'BGP' : trans?.[carrierLabelKeys[key]] || key.toUpperCase()
+}
+
+export const getPingRouteLabels = (server, sysConfig, trans) => Object.fromEntries(
+  Object.keys(carrierLabelKeys).map(key => [key, getPingNodeLabel(key, server, sysConfig, trans)])
+)
 
 const isValidIpv4 = (host) => {
   if (!IPV4_PATTERN.test(host)) return false

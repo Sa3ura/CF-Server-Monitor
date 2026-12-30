@@ -758,6 +758,7 @@ interface Server {
   loss_node_2: number | null | false;
   loss_node_3: number | null | false;
   loss_node_4: number | null | false;
+  ping_names?: Partial<Record<'custom_ct' | 'custom_cu' | 'custom_cm' | 'custom_bd' | 'node_1' | 'node_2' | 'node_3' | 'node_4', string>>; // 单机 Ping 名称，优先于全局设置
   route_ct?: string; // 三网回程线路（节点 → 国内），如 'CN2 GIA'；空字符串表示未设置
   route_cu?: string;
   route_cm?: string;

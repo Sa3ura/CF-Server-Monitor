@@ -169,60 +169,39 @@
         </div>
       </div>
 
-      <div class="form-row">
-        <div class="form-group flex-1">
-          <label class="form-label">
-            {{ settings.custom_ct_name || trans.customCt }}
-            <HelpTooltip :text="trans.pingNodeTip" />
-          </label>
-          <input type="text" name="edit_custom_ct" autocomplete="off" v-model.trim="editForm.custom_ct" :class="['form-input', { 'input-invalid': pingNodeErrors.custom_ct }]" :placeholder="settings.custom_ct || 'gd-ct-dualstack.ip.zstaticcdn.com'">
-          <p v-if="pingNodeErrors.custom_ct" class="text-red text-sm mt-1">{{ pingNodeErrors.custom_ct }}</p>
+      <div class="form-group">
+        <div class="form-label">
+          {{ trans.pingNodes }}
+          <HelpTooltip :text="trans.pingNodeTip" />
         </div>
-        <div class="form-group flex-1">
-          <label class="form-label">
-            {{ settings.custom_cu_name || trans.customCu }}
-            <HelpTooltip :text="trans.pingNodeTip" />
-          </label>
-          <input type="text" name="edit_custom_cu" autocomplete="off" v-model.trim="editForm.custom_cu" :class="['form-input', { 'input-invalid': pingNodeErrors.custom_cu }]" :placeholder="settings.custom_cu || 'gd-cu-dualstack.ip.zstaticcdn.com'">
-          <p v-if="pingNodeErrors.custom_cu" class="text-red text-sm mt-1">{{ pingNodeErrors.custom_cu }}</p>
-        </div>
-      </div>
-      <div class="form-row">
-        <div class="form-group flex-1">
-          <label class="form-label">
-            {{ settings.custom_cm_name || trans.customCm }}
-            <HelpTooltip :text="trans.pingNodeTip" />
-          </label>
-          <input type="text" name="edit_custom_cm" autocomplete="off" v-model.trim="editForm.custom_cm" :class="['form-input', { 'input-invalid': pingNodeErrors.custom_cm }]" :placeholder="settings.custom_cm || 'gd-cm-dualstack.ip.zstaticcdn.com'">
-          <p v-if="pingNodeErrors.custom_cm" class="text-red text-sm mt-1">{{ pingNodeErrors.custom_cm }}</p>
-        </div>
-        <div class="form-group flex-1">
-          <label class="form-label">
-            {{ settings.custom_bd_name || 'BGP' }}
-            <HelpTooltip :text="trans.pingNodeTip" />
-          </label>
-          <input type="text" name="edit_custom_bd" autocomplete="off" v-model.trim="editForm.custom_bd" :class="['form-input', { 'input-invalid': pingNodeErrors.custom_bd }]" :placeholder="settings.custom_bd || 'ip.zstaticcdn.com'">
-          <p v-if="pingNodeErrors.custom_bd" class="text-red text-sm mt-1">{{ pingNodeErrors.custom_bd }}</p>
-        </div>
-      </div>
-      <div class="form-row">
-        <div v-for="(field, index) in ['node_1', 'node_2']" :key="field" class="form-group flex-1">
-          <label class="form-label">
-            {{ settings[`${field}_name`] || `Node ${index + 1}` }}
-            <HelpTooltip :text="trans.pingNodeTip" />
-          </label>
-          <input type="text" :name="`edit_${field}`" autocomplete="off" v-model.trim="editForm[field]" :class="['form-input', { 'input-invalid': pingNodeErrors[field] }]" :placeholder="settings[field] || 'host[:port] / [IPv6]:port'">
-          <p v-if="pingNodeErrors[field]" class="text-red text-sm mt-1">{{ pingNodeErrors[field] }}</p>
-        </div>
-      </div>
-      <div class="form-row">
-        <div v-for="(field, index) in ['node_3', 'node_4']" :key="field" class="form-group flex-1">
-          <label class="form-label">
-            {{ settings[`${field}_name`] || `Node ${index + 3}` }}
-            <HelpTooltip :text="trans.pingNodeTip" />
-          </label>
-          <input type="text" :name="`edit_${field}`" autocomplete="off" v-model.trim="editForm[field]" :class="['form-input', { 'input-invalid': pingNodeErrors[field] }]" :placeholder="settings[field] || 'host[:port] / [IPv6]:port'">
-          <p v-if="pingNodeErrors[field]" class="text-red text-sm mt-1">{{ pingNodeErrors[field] }}</p>
+        <p class="ping-name-hint">{{ trans.pingNodeNameHint }}</p>
+        <div class="ping-node-grid">
+          <div v-for="field in PING_NODE_FIELDS" :key="field">
+            <div class="ping-node-fields">
+              <input
+                type="text"
+                :name="`edit_${field}_name`"
+                autocomplete="off"
+                maxlength="32"
+                v-model.trim="editForm.ping_names[field]"
+                class="form-input ping-node-name"
+                :aria-label="`${getPingNodeLabel(field)} ${trans.pingNodeName}`"
+                :title="editForm.ping_names[field] || getPingNodeLabel(field)"
+                :placeholder="getPingNodeLabel(field)"
+              >
+              <input
+                type="text"
+                :name="`edit_${field}`"
+                autocomplete="off"
+                v-model.trim="editForm[field]"
+                :class="['form-input', { 'input-invalid': pingNodeErrors[field] }]"
+                :aria-label="`${getPingNodeLabel(field)} ${trans.pingNodeAddress}`"
+                :title="editForm[field] || settings[field] || pingAddressPlaceholders[field]"
+                :placeholder="settings[field] || pingAddressPlaceholders[field] || 'host[:port] / [IPv6]:port'"
+              >
+            </div>
+            <p v-if="pingNodeErrors[field]" class="text-red text-sm mt-1">{{ pingNodeErrors[field] }}</p>
+          </div>
         </div>
       </div>
       <div class="form-row mobile-two-row">
@@ -380,11 +359,19 @@ import { BILLING_CYCLES, CURRENCY_OPTIONS, getLocalizedOptionField, normalizePri
 const editForm = defineModel('editForm', { type: Object, required: true })
 
 const props = defineProps({
+  getPingNodeLabel: { type: Function, required: true },
   trans: { type: Object, required: true },
   show: { type: Boolean, default: false },
   currentServerName: { type: String, default: '' },
   settings: { type: Object, required: true }
 })
+
+const pingAddressPlaceholders = {
+  custom_ct: 'gd-ct-dualstack.ip.zstaticcdn.com',
+  custom_cu: 'gd-cu-dualstack.ip.zstaticcdn.com',
+  custom_cm: 'gd-cm-dualstack.ip.zstaticcdn.com',
+  custom_bd: 'ip.zstaticcdn.com'
+}
 
 const pingNodeErrorMessage = computed(() => (
   props.trans.invalidPingNodeFormat || 'Use domain, IPv4, or host:port. Port must be 1-65535.'
@@ -485,3 +472,24 @@ const handleAutoUpdateChange = (event) => {
   emit('toggle-auto-update', nextValue)
 }
 </script>
+
+<style scoped>
+.ping-name-hint {
+  margin: 0 0 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.ping-node-fields {
+  grid-template-columns: minmax(88px, 32%) minmax(0, 1fr);
+}
+
+.ping-node-fields input:not(:focus) {
+  text-overflow: ellipsis;
+}
+
+.ping-node-fields input::placeholder {
+  color: var(--text-secondary);
+  opacity: 1;
+}
+</style>

@@ -193,6 +193,7 @@
 
       <EditServerModal
         :trans="trans"
+        :get-ping-node-label="getPingNodeLabel"
         :show="showEditModal"
         v-model:edit-form="editForm"
         :current-server-name="currentServerName"
@@ -265,7 +266,7 @@
 
       <CopyCommandModal
         :trans="trans"
-        :settings="settings"
+        :settings="copyPingLabels"
         :show="showCopyModal"
         :current-server-name="currentServerName"
         :target-os="targetOs"
@@ -652,7 +653,7 @@ import {
   buildUninstallCommand
 } from '../../utils/install-command.js'
 import { normalizeLanguagePreference, normalizeNotificationLanguagePreference, t, useTranslation } from '../../utils/i18n'
-import { PING_NODE_FIELDS, validatePingNode } from '../../utils/pingNode.js'
+import { getPingNodeLabel as resolvePingLabel, PING_NODE_FIELDS, validatePingNode } from '../../utils/pingNode.js'
 import { normalizeDisplayMode, resolveDisplayMode } from '../../utils/displayMode.js'
 import { applyMikusThemeOptions } from '../../utils/themeOptions.js'
 import { FRONTEND_WS_TIMEOUT_MINUTES_MAX, HISTORY, STORAGE } from '../../utils/constants.js'
@@ -1168,6 +1169,7 @@ const showEditModal = ref(false)
 const showBatchEditModal = ref(false)
 const batchEditing = ref(false)
 const editForm = ref({
+  ping_names: {},
   id: '',
   name: '',
   server_group: '',
@@ -1344,13 +1346,13 @@ watch(isWssReportEnabled, (enabled) => {
   }
 })
 
-const getPingNodeLabel = (field) => ({
-  custom_ct: settings.value.custom_ct_name || trans.value.customCt,
-  custom_cu: settings.value.custom_cu_name || trans.value.customCu,
-  custom_cm: settings.value.custom_cm_name || trans.value.customCm,
-  custom_bd: settings.value.custom_bd_name || 'BGP'
-  ,node_1: settings.value.node_1_name || 'Node 1', node_2: settings.value.node_2_name || 'Node 2', node_3: settings.value.node_3_name || 'Node 3', node_4: settings.value.node_4_name || 'Node 4'
-})[field] || field
+const getPingNodeLabel = (field, server) =>
+  resolvePingLabel(field.replace(/^custom_/, ''), server, settings.value, trans.value)
+
+const copyPingLabels = computed(() => {
+  const server = servers.value.find(item => item.id === copyServerId.value)
+  return Object.fromEntries(PING_NODE_FIELDS.map(field => [`${field}_name`, getPingNodeLabel(field, server)]))
+})
 
 const getPingNodeValidation = (source) => {
   const values = {}
@@ -2239,6 +2241,7 @@ const normalizeTrafficAlertPercentField = (value) => {
 }
 
 const createEditFormFromServer = (server) => ({
+    ping_names: { ...server.ping_names },
     id: server.id,
     name: server.name || '',
     server_group: server.server_group || '',
@@ -2443,6 +2446,7 @@ const saveEdit = async () => {
     wss_report_interval: editForm.value.wss_report_interval,
     connection_mode: getEffectiveConnectionMode(editForm.value.connection_mode),
     ping_mode: editForm.value.ping_mode === 'icmp' ? 'icmp' : 'tcp',
+    ping_names: editForm.value.ping_names,
     custom_ct: pingNodeValidation.values.custom_ct,
     custom_cu: pingNodeValidation.values.custom_cu,
     custom_cm: pingNodeValidation.values.custom_cm,

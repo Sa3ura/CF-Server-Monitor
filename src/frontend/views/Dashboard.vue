@@ -171,7 +171,7 @@
               v-for="server in group.servers"
               :key="server.id + '-' + currentView"
               :server="server"
-              :sys-config="sysConfig"
+              :sys-config="getServerConfig(server)"
               :to="getServerLink(server)"
             />
           </div>
@@ -394,6 +394,7 @@ import { normalizeTimestamp as normalizeMetricTimestamp } from '../utils/time.js
 import { normalizeDashboardView, normalizeDisplayMode, resolveDisplayMode } from '../utils/displayMode.js'
 import { getPlaybackElapsedMs, resolvePlaybackCursor } from '../utils/playback.js'
 import { getMikusAssetUrl, isMikusThemeEnabled, normalizeThemeOptions, setMikusThemeClass } from '../utils/themeOptions.js'
+import { getPingRouteLabels, PING_NODE_FIELDS } from '../utils/pingNode.js'
 import { extractServerRoutes } from '../../utils/routeType.js'
 import {
   CURRENCY_SYMBOLS,
@@ -703,11 +704,25 @@ const formatConnCount = (value) => {
 
 const formatConnPair = (server) => `${formatConnCount(server.tcp_conn)} / ${formatConnCount(server.udp_conn)}`
 
-const getServerRoutes = (server) => extractServerRoutes(server, {
-  ct: sysConfig.value.custom_ct_name || trans.value.customCt || 'CT',
-  cu: sysConfig.value.custom_cu_name || trans.value.customCu || 'CU',
-  cm: sysConfig.value.custom_cm_name || trans.value.customCm || 'CM'
+// 聚合多个站点时，各服务器继承来源站点的 Ping 名称，其他展示设置仍沿用面板设置。
+const siteCardConfigs = computed(() => {
+  const configs = new Map()
+  if (appConfig?.site_configs) {
+    getApiBases().forEach((base, index) => {
+      const site = appConfig.site_configs[index]
+      if (!site) return
+      const config = { ...sysConfig.value }
+      for (const field of PING_NODE_FIELDS) {
+        const key = `${field}_name`
+        config[key] = site[key] || config[key]
+      }
+      configs.set(base, config)
+    })
+  }
+  return configs
 })
+const getServerConfig = (server) => siteCardConfigs.value.get(server.source) || sysConfig.value
+const getServerRoutes = (server) => extractServerRoutes(server, getPingRouteLabels(server, getServerConfig(server), trans.value))
 
 const formatSystemOs = (value) => {
   const raw = String(value || '').trim()

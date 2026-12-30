@@ -428,6 +428,7 @@ import { CHART, HISTORY } from '../utils/constants'
 import { formatDateTime, normalizeTimestamp as normalizeMetricTimestamp } from '../utils/time.js'
 import useTheme from '../composables/useTheme'
 import { isDisabledProbeMetric } from '../utils/server.js'
+import { getPingNodeLabel } from '../utils/pingNode.js'
 import { extractServerRoutes, getServerRouteEntry } from '../../utils/routeType.js'
 import { getUnlockRows } from '../../utils/unlock.js'
 import UnlockResults from '../components/UnlockResults.vue'
@@ -519,7 +520,7 @@ const PING_FIELD_DEFS = [
   { field: 'ping_node_3', lossField: 'loss_node_3', className: 'ping-node-3', datasetIndex: 6 },
   { field: 'ping_node_4', lossField: 'loss_node_4', className: 'ping-node-4', datasetIndex: 7 }
 ]
-const pingLabel = (key) => String(appConfig?.[key.startsWith('node_') ? `${key}_name` : `custom_${key}_name`] || (key === 'bd' ? 'BGP' : trans.value[`custom${key.toUpperCase().charAt(0)}${key.slice(1)}`]) || key.toUpperCase())
+const pingLabel = (key) => getPingNodeLabel(key, server.value, appConfig?.site_configs?.[apiIndex.value] || appConfig, trans.value)
 
 const DISK_IO_FIELDS = ['read_bps', 'write_bps', 'read_iops', 'write_iops', 'await_ms', 'util']
 const EMPTY_DISK_IO = Object.freeze(Object.fromEntries(DISK_IO_FIELDS.map(field => [field, 0])))
@@ -1018,6 +1019,7 @@ const syncProbeChartVisibility = (skipUpdate = false) => {
     for (const item of PING_FIELD_DEFS) {
       const dataset = chart.data.datasets[item.datasetIndex]
       if (!dataset) continue
+      dataset.label = pingLabel(item.field.replace('ping_', ''))
       const value = server.value[item.field]
       const disabled = isDisabledProbeMetric(value)
       // 与 WSS 保持一致：字段不存在(undefined)或为 false 时不显示；

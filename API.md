@@ -1631,6 +1631,7 @@ Header：`X-Turnstile-Token: <token>`（当 `site_options.turnstile_enabled` 或
   "tx_correction": null,
   "offline_notify_disabled": "0",
   "is_hidden": "0",
+  "ping_names": { "custom_ct": "湖南电信", "node_1": "入口" }, // 可选，整体替换单机 Ping 名称，{} 清空，省略保留原配置
   "route_ct": "CN2 GIA",            // 三网回程线路，最多 32 字符
   "route_cu": "9929",
   "route_cm": "CMIN2"
@@ -1969,6 +1970,7 @@ UUID 缺失或格式非法时返回 `400 { "error": "invalidServerId", "code": 4
 | `udp_conn`                                    | number             | UDP 套接字数                  |
 | `ping_ct` / `ping_cu` / `ping_cm` / `ping_bd` / `ping_node_1` 至 `ping_node_4` | number\|null\|false | 各运营商及自定义节点延时 (ms)；`false` 表示未配置/未上报/未取样（不显示），`null` 表示该轮超时/未取到有效 RTT（显示 Timeout） |
 | `loss_ct` / `loss_cu` / `loss_cm` / `loss_bd` / `loss_node_1` 至 `loss_node_4` | number\|null\|false | 各运营商及自定义节点丢包率 (%)；`false` 表示未配置/未上报/未取样（不显示），`null` 表示没有丢包样本，`0`–`100` 是有效值，`100` 配合对应 `ping_*` 的 `null` 表示全超时 |
+| `ping_names` | object | 单机 Ping 名称，键为 `custom_ct`、`custom_cu`、`custom_cm`、`custom_bd` 和 `node_1` 至 `node_4`。仅返回非空覆盖值，每项最多 32 个字符。缺失或留空时使用全局同名字段加 `_name` 的值。 |
 | `route_ct` / `route_cu` / `route_cm`          | string             | 三网**回程**线路（节点 → 国内），如 `CN2 GIA`、`9929`、`CMIN2`；由 `route-check.sh` 上报或后台手动填写，空字符串表示未设置 |
 | `unlock_meta`                                 | string             | 流媒体 / AI 解锁检测结果 JSON 字符串，形如 `{"at":1764000000000,"v4":{"netflix":{"s":"yes","r":"US"}},"v6":{...}}`，字段含义见 [1.2](#12-post-apiunlock---流媒体--ai-解锁检测上报)；空字符串表示未检测。`/api/servers`、`/api/server` 只在已登录 / App 口令访问或后台开启 `show_unlock` 时返回该字段 |
 | `ping` / `loss`                               | array              | 仅 `/api/servers` 的 `servers[]` 列表项返回，`/api/server` 详情接口不返回；后台开启三网详情时，从 D1 最近 2 小时历史按时间范围抽样最多 20 个真实样本点，当前 Worker isolate 内缓存约 5 分钟；关闭三网详情时为空数组且不触发这部分 D1 查询。点格式为 `{ ts, ct, cu, cm, bd }`，`ct/cu/cm/bd` 分别对应电信、联通、移动、BGP。`ts` 为真实上报时间，不强制等差对齐，也不会用最近点补齐缺口 |
